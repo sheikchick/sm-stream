@@ -1,5 +1,4 @@
 @echo off
-
 if not exist "venv" (
 	echo Setting up virtual environment for first time...
 	python -m venv venv
