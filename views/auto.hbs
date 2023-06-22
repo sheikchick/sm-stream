@@ -18,6 +18,7 @@
 </head>
 
 <body>
+	<button id="friendlies_button" class="absolute_button" onclick="friendlies()"><i class="fas fa-users"></i></button>
 	<button id="manual_button" class="absolute_button" onclick="manual()"><i class="fas fa-pencil"></i></button>
 	<button id="settings_button" class="absolute_button" onclick="settings()"><i class="fas fa-cog"></i></button>
 	<div id="left_wrapper">
@@ -82,16 +83,11 @@
 		</div>
 
 		<div id="row5" class="row">
+			<input type="text" id="tournament_change" value="{{tournament}}" placeholder="Tournament">
 			<input type="text" id="round_change" value="{{round}}" placeholder="Round">
 			<button type="button" class="best_of" id="bo3" onclick="change_best_of(3)">Best of 3</button>
 			<button type="button" class="best_of" id="bo5" onclick="change_best_of(5)">Best of 5</button>
 			<button type="button" class="toggle_doubles" onclick="toggle_doubles()" value="{{is_doubles}}"></button>
-			<div id="scene_box">
-				<select id="scenes"></select>
-				<div>
-					<button id="update_scene" class="scene" onclick="update_scene()">Change Scene</button>
-				</div>
-			</div>
 			<button type="button" class="update" onclick="update()">Update <i class="fa fa-sync"></i></button>
 		</div>
 
@@ -100,6 +96,17 @@
 			<button type="button" id="tournament_slug_submit" class="startgg bottom button" onclick="getTournament()">Submit</button>
 			<select id="event"></select>
 			<button type="button" id="event_submit" class="startgg bottom button" onclick="getEvent()">Submit</button>
+		</div>
+
+		<div id="row7" class="row">
+			<button type="button" id="record_set" onclick="recordSet()">Record</button>
+			<button type="button" id="clip" onclick="clip()" disabled="true">Clip</button>
+			<div id="scene_box">
+				<select id="scenes"></select>
+				<div>
+					<button id="update_scene" class="scene" onclick="update_scene()">Change Scene</button>
+				</div>
+			</div>
 		</div>
 	</div>
 	<div id="right_wrapper">
