@@ -20,7 +20,8 @@
   },
   "scripts": {
     "start": "node src/server.js",
-    "package": "pkg ."
+    "package": "pkg .",
+    "schema": "node scripts/fetchSchema.js"
   },
   "repository": {
     "type": "git",
@@ -48,5 +49,8 @@
   },
   "allowScripts": {
     "sqlite3@6.0.1": true
+  },
+  "devDependencies": {
+    "graphql": "^17.1.0"
   }
 }

@@ -1,0 +1,56 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Stay out of `tournaments/`
+
+`tournaments/` holds per-event overlay content that has nothing to do with developing this application. It is in the repo only because the server has to serve those files to OBS (see Architecture). To keep focus on the application and avoid filling context with irrelevant material:
+
+- Never modify anything inside it.
+- Listing, globbing or grepping it to learn its directory structure (folder names, which `.html` files and `static/` dirs exist) is fine.
+- Don't open or read its files. Work on overlay serving only through the routing code in `src/server.js`.
+
+## What this is
+
+A local Node.js/Express app for running Super Smash Bros. Melee tournament streams. It watches a Slippi replay folder, auto-updates scores/characters as games are played, switches OBS scenes over obs-websocket, cuts clips/VODs with ffmpeg, and integrates with start.gg. Developed for Windows only (reads `%APPDATA%\Slippi Launcher\Settings`, Windows paths in config).
+
+## Commands
+
+- `npm install` then `npm start` (runs `node src/server.js`); UI at `http://127.0.0.1:5000` (port from `config.json` → `Web.Port`).
+- `npm run package` builds a standalone Windows exe into `dist/` via `@yao-pkg/pkg` (install globally: `npm install -g @yao-pkg/pkg`). The exe must sit next to `config.json` and `data/`.
+- No test suite, linter, or build step for front-end code. `src/test.js` is a scratch script, not tests.
+- Requires ffmpeg on PATH (or `ffmpeg Path` set in config) for clips/VODs.
+- `npm run schema` re-fetches the start.gg GraphQL schema into `docs/startgg-schema.graphql` (`scripts/fetchSchema.js`, a dev tool kept out of `src/` so `npm run package` doesn't bundle it; needs a start.gg API key in `config.json`).
+
+## Architecture
+
+**Single process, global state.** `src/server.js` is the entry point. It sets `global.app`, `global.config`, `global.gameInProgress`, `global.timecode`, etc., and other modules read these globals directly rather than receiving them as arguments. `src/config.js` reads/writes `./config.json` (relative to CWD) and, on write, reconnects OBS and restarts the Slippi watcher.
+
+**JSON files are the shared state bus.** `src/data.js` owns `data/json/*.json` (`melee.json`, `crews.json`, `match-result.json`, etc.). Only filenames listed in `DATAFILES` can be read/written, and each is also served as a URL at `/<filename>`. `melee.json` always passes through `fixMeleeJSON()` on read and write, which normalizes it to the fixed shape (team1/team2 × 2 players, casters, startgg entrants, …) and fills defaults — **any new field in melee.json must be added to `fixMeleeJSON` or it will be stripped** (see `USEFUL-INFO.md` for the other places that depend on its shape: `src/scripts/overlaymelee.js`).
+
+**Game detection pipeline.** `slpwatch.js` (chokidar, polling) watches the configured Slippi directory for `.slp` changes → `slpprocess.js` `gameStart` / `gameMid` (throttled) / `gameEnd`. These parse the replay with `@slippi/slippi-js` (helpers + character/stage tables in `slptools.js`), update `melee.json` (characters, colours, scores), switch OBS scenes via `obs.js`, record VOD timecodes via `recordLive.js`, and can auto-submit sets with `startgg.js`. `realtime.js` (slp-realtime / Dolphin connection) exists but is currently disabled in `server.js`.
+
+**Three kinds of front end, all talking to the same server:**
+1. Control panel pages — Handlebars layouts in `src/views/layouts/*.hbs` (auto-routed as `/<layoutName>`, e.g. `/melee`, `/crews`, `/database`, `/tools`, `/config`) with partials in `src/views/partials/`, and browser JS/CSS in `src/scripts/` and `src/css/` (served at `/scripts` and `/css`). These are plain jQuery scripts, not modules. The start.gg GraphQL API is called **from the browser** (`src/scripts/startgg.js`) using the API key injected into the page by `guiData()`; the server-side `src/startgg.js` is only used for auto-submitting results.
+2. Stream overlays: `server.js` serves each `tournaments/<name>/*.html` at `/overlay/<name>/<file>`, plus an optional `static/` dir. They are served from this app, not opened as local files, because of CORS restrictions in the Chromium build OBS uses. Overlays poll `/melee.json` and the other data endpoints. See the rule below about this folder.
+3. Asset endpoints — `/csp`, `/stock`, `/css`, `/vs`, `/fete`, `/pm/*`, `/character/:name` resolve character/colour names to images in `static/img/` via `charinfo.js`.
+
+**Player database.** `src/database.js` uses sqlite3 at `data/database.db` (single `players` table keyed by start.gg slug). "Filters" are per-tournament slug lists in `data/database-filters/<slug>.json`; the active one is `config["start.gg"]["Database filter"]`.
+
+**Tournament set data** lives in `data/json/tournaments/<tournament>/tournament-sets.json` and is edited via `/update-set`.
+
+## start.gg API reference
+
+[docs/startgg-schema.graphql](docs/startgg-schema.graphql) is the full start.gg GraphQL schema, fetched by introspection. Check it before writing or changing a query instead of relying on memory, especially for:
+- field names and which fields can be null (no `!`)
+- enum values, e.g. `BracketType`
+- filter inputs, e.g. `SetFilters`
+
+Search it for the type you need, e.g. `^type Set `, `^input SetFilters`, `^enum BracketType`, and read only that block. The whole file is about 15k tokens, so don't read it all. Values that only exist in the data, such as set `state` codes and ruleset IDs, aren't in the schema; test those with a small query. If a field in the schema seems to be missing or wrong, run `npm run schema` to refresh it (needs a start.gg API key in `config.json`).
+
+## Gotchas
+
+- Filename casing is inconsistent: git tracks `charInfo.js`, `slpTools.js`, `slpWatch.js`, `vodUtils.js`, `recordReplays.js` while the files on disk are lowercase, and `require` calls use yet other spellings (e.g. `./recordlive.js` for `recordLive.js`). Works on Windows' case-insensitive FS but would break on Linux/pkg if casing drifts further — keep `require` paths consistent with the actual file.
+- All data paths (`data/json/`, `config.json`, `log.txt`) are relative to the process CWD, so run from the repo root.
+- Logging goes through `src/logging.js` (console + `log.txt`, controlled by `File Logging` config), not bare `console.log`.
+- Most server modules use `exports.x = ...` and refer to sibling exports via `this.x`.
