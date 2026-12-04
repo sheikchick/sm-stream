@@ -3,7 +3,7 @@ const path = require("path");
 const slpTools = require("./slptools.js");
 const logging = require("./logging.js");
 const { SlippiGame } = require("@slippi/slippi-js");
-const { readData, writeData, MELEE, MATCHRESULT, TOURNAMENTSETS } = require("./data.js");
+const { readData, writeData, updateData, MELEE, MATCHRESULT, TOURNAMENTSETS } = require("./data.js");
 const { appendFile, readFile, writeFile, mkdir } = require("fs/promises");
 const { getTimecode, getDirectory } = require("./obs.js");
 const recordLive = require("./recordlive.js");
@@ -63,7 +63,7 @@ exports.checkSetStart = (() => {
  * On a set end will write the set information to match-result.json; to /data/json/{tournamentName}/tournamentSets.json;
  * and if enabled in the config, will create the output .mp4 file corresponding to the set.
  */
-checkSetEnd = async (info) => {
+const checkSetEnd = async (info) => {
     const createFile = (jsonFile, data, info, tournamentName) => {
         appendFile(jsonFile, "", FORMAT)
             .then(() => {
@@ -140,9 +140,12 @@ checkSetEnd = async (info) => {
                                 mkdir(tournamentPath, { recursive: true })
                                     .then(() => createFile(jsonFile, data, info, tournamentName))
                                     .catch((e) => logging.error(`Failed to create ${tournamentPath}: ${e}`))
-                                if (config["OBS"]["VODs"]["Auto-record"] === "true") {
-                                    logging.log("Saving VOD in 20s")
-                                    setTimeout(() => { recordLive.createVod(data, info.tournament) }, 20000)
+                                // The .bat line is always written, but only if OBS was recording at set end
+                                if (finalTimecode) {
+                                    const autoOutputVods = config["OBS"]["Output"]["Auto-output VODs"] === "true"
+                                    if (autoOutputVods) logging.log("Saving VOD in 20s")
+                                    // wait so the recording covers the 15s after the set ends
+                                    setTimeout(() => { recordLive.createVod(data, info.tournament) }, autoOutputVods ? 20000 : 0)
                                 }
                             })
                     })
@@ -190,38 +193,35 @@ exports.gameStart = async (path) => {
         }
     }
 
-    const info = await readData(MELEE);
-
-    this.checkSetStart(info, true);
-    if (teams.length === 2) {
-        teams.forEach(([p1, p2 = {}], index) => {
-            p1Data = slpTools.getCharacter(p1);
-            p2Data = slpTools.getCharacter(p2);
-            info[`team${index + 1}`].players[0] = {
-                ...info[`team${index + 1}`].players[0],
-                ...p1Data,
-                port: p1.port
-            };
-            if (settings.players.length === 4) {
-                info.isDoubles = true
-                info[`team${index + 1}`].players[1] = {
-                    ...info[`team${index + 1}`].players[1],
-                    ...p2Data,
-                    port: p2.port
+    await updateData(MELEE, (info) => {
+        this.checkSetStart(info, true);
+        if (teams.length === 2) {
+            teams.forEach(([p1, p2 = {}], index) => {
+                const p1Data = slpTools.getCharacter(p1);
+                const p2Data = slpTools.getCharacter(p2);
+                info[`team${index + 1}`].players[0] = {
+                    ...info[`team${index + 1}`].players[0],
+                    ...p1Data,
+                    port: p1.port
                 };
-                //TODO: send isDoubles indicator
-            } else {
-                info.isDoubles = false
-                //TODO: send isDoubles indicator
-            }
-        });
-    }
+                if (settings.players.length === 4) {
+                    info.isDoubles = true
+                    info[`team${index + 1}`].players[1] = {
+                        ...info[`team${index + 1}`].players[1],
+                        ...p2Data,
+                        port: p2.port
+                    };
+                    //TODO: send isDoubles indicator
+                } else {
+                    info.isDoubles = false
+                    //TODO: send isDoubles indicator
+                }
+            });
+        }
+        return info;
+    });
 
-    return writeData(MELEE, info).then(() => ({
-        game,
-        settings,
-        teams
-    }));
+    return { game, settings, teams };
 };
 
 
@@ -234,7 +234,8 @@ exports.gameStart = async (path) => {
  * @param {slpTools.getSlippiTeams} teams   Teams in play
  * @returns         Write output to info.json
  */
-exports.gameMid = async ({ game, settings, teams }) => {
+exports.gameMid = async (gameObj) => {
+    const { game, teams } = gameObj;
     try {
         if (teams?.length === 2) {
             const playersLatestFrame = game.getLatestFrame()?.players;
@@ -242,17 +243,24 @@ exports.gameMid = async ({ game, settings, teams }) => {
                 logging.warn("Warning in gameMid - game.getLatestFrame() failed")
                 return
             }
-            const info = await readData(MELEE);
-            if (info.round === this.CREWS) {
-                //TODO: handle lowering of score
+            const latest = teams.map(([p, pd = {}]) => [
+                slpTools.getLatestCharacter(p, playersLatestFrame),
+                slpTools.getLatestCharacter(pd, playersLatestFrame)
+            ]);
+            // Characters only change mid-game on a Sheik/Zelda transform, so only write melee.json when
+            // they differ from what this game last wrote. This also leaves UI edits alone the rest of the time.
+            const key = JSON.stringify(latest);
+            if (key === gameObj.lastCharacters) {
+                return;
             }
-            teams.forEach(([p, pd = {}], index) => {
-                p1char = slpTools.getLatestCharacter(p, playersLatestFrame)
-                p2char = slpTools.getLatestCharacter(pd, playersLatestFrame)
-                if(p1char) info[`team${index + 1}`].players[0].character = p1char
-                if(p2char) info[`team${index + 1}`].players[1].character = p2char
+            await updateData(MELEE, (info) => {
+                latest.forEach(([p1char, p2char], index) => {
+                    if (p1char) info[`team${index + 1}`].players[0].character = p1char
+                    if (p2char) info[`team${index + 1}`].players[1].character = p2char
+                });
+                return info;
             });
-            return await writeData(MELEE, info);
+            gameObj.lastCharacters = key;
         }
     } catch (e) {
         logging.error(e)
@@ -286,11 +294,19 @@ exports.gameEnd = async ({ game, settings, teams }) => {
     const winnerPlayerNumber = teams
         .findIndex((t) => t.find(({ playerIndex }) => playerIndex === winner[0].playerIndex)) + 1;
 
+    // Only 2-sided games can be scored (e.g. not a 4-player free-for-all, possible in Debug Mode)
+    if (teams.length !== 2 || (winnerPlayerNumber !== 1 && winnerPlayerNumber !== 2)) {
+        logging.warn(`Could not match the winner to one of two teams (${teams.length} teams), game not scored.`);
+        return;
+    }
+
     logging.log(`Team ${winnerPlayerNumber} wins game.`);
 
-    const info = await readData(MELEE);
     const winnerKey = `team${winnerPlayerNumber}`;
-    info[winnerKey].score = (info[winnerKey].score || 0) + 1;
+    const info = await updateData(MELEE, (info) => {
+        info[winnerKey].score = (info[winnerKey].score || 0) + 1;
+        return info;
+    });
 
     if (info[winnerKey].score === getFirstTo(info.bestOf)) {
         //set ended
@@ -300,8 +316,6 @@ exports.gameEnd = async ({ game, settings, teams }) => {
         delayPromiseStart(1000, () => changeScene(config["OBS"]["Scenes"]["Game end scene"]))
     }
 
-    const writeInfoPromise = writeData(MELEE, info);
-
     // Update match data and/or match-result.json
     const { players: playersLatestFrame } = game.getLatestFrame();
 
@@ -309,8 +323,8 @@ exports.gameEnd = async ({ game, settings, teams }) => {
         const key = index + 1
 
         //for Sheik/Zelda, record whichever was played most this game
-        p1Char = slpTools.getCharacter(player)
-        p2Char = ""
+        const p1Char = slpTools.getCharacter(player)
+        let p2Char = ""
         if (p1Char.character === "zelda" || p1Char.character === "sheik") {
             p1Char.character = slpTools.getMostPlayedSheikZelda(game, player.playerIndex) || p1Char.character;
         }
@@ -342,6 +356,4 @@ exports.gameEnd = async ({ game, settings, teams }) => {
     currentSet.push(gameData);
 
     await checkSetEnd(info);
-
-    return writeInfoPromise;
 };

@@ -128,8 +128,7 @@ function resetBackground(player) {
 
 function update() {
 	const updateController = new AbortController();
-	const updateTimeout = setTimeout(() => {
-		updateController.abort()
+	const showUpdateError = () => {
 		$(".update").css("background-color", "#F56262");
 		$(".update").css("border-bottom", "3px solid #F53535");
 		$(".update").text("Error ");
@@ -140,6 +139,10 @@ function update() {
 			$(".update").text("Update ");
 			$(".update").append('<i class="fa fa-sync"></i>')
 		}, 2000);
+	}
+	const updateTimeout = setTimeout(() => {
+		updateController.abort()
+		showUpdateError()
 	}, 5000);
 	fetch("/update-melee-crews", {
 		method: 'POST',
@@ -246,7 +249,10 @@ function update() {
 			tournament: $("#tournament-change").val()
 		}),
 		signal: updateController.signal
-	}).then(() => {
+	}).then((response) => {
+		if (!response.ok) {
+			throw new Error(`Update failed: HTTP ${response.status}`)
+		}
 		clearTimeout(updateTimeout)
 		$(".update").css("background-color", "#55F76B");
 		$(".update").css("border-bottom", "3px solid #349641");
@@ -258,6 +264,13 @@ function update() {
 			$(".update").text("Update ");
 			$(".update").append('<i class="fa fa-sync"></i>')
 		}, 2000);
+	}).catch((e) => {
+		if (updateController.signal.aborted) {
+			return // the timeout already showed the error
+		}
+		clearTimeout(updateTimeout)
+		console.error(e)
+		showUpdateError()
 	})
 }
 
@@ -516,12 +529,12 @@ function fixCrews(crew) {
 		},
 		"casters": [
 			{
-				"name": crew?.casters?.[0].name || "",
-				"pronouns": crew?.casters?.[0].pronouns || "",
+				"name": crew?.casters?.[0]?.name || "",
+				"pronouns": crew?.casters?.[0]?.pronouns || "",
 			},
 			{
-				"name": crew?.casters?.[1].name || "",
-				"pronouns": crew?.casters?.[1].pronouns || "",
+				"name": crew?.casters?.[1]?.name || "",
+				"pronouns": crew?.casters?.[1]?.pronouns || "",
 			}
 		],
 		"seatOrdering": crew?.seatOrdering || ["1", "2", "3", "4"],
@@ -875,7 +888,7 @@ function clip() {
 					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
 				}, 2000);
 				return;
-			}, 5000);
+			}, 30000); // the server cuts two clips with ffmpeg before answering
 
 			$("#ffmpeg-clip").css("background-color", "#9146FF");
 			$("#ffmpeg-clip").css("border-bottom", "3px solid #44158a");
@@ -925,6 +938,20 @@ function clip() {
 							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
 						}, 2000);
 					}
+				})
+				.catch((e) => {
+					if (recordController.signal.aborted) {
+						return // the timeout already showed the error
+					}
+					clearTimeout(recordTimeout)
+					console.error(e)
+					$("#ffmpeg-clip").css("background-color", "#F56262");
+					$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
+					setTimeout(function () {
+						$(".clip").attr("src", "static/img/clip.svg");
+						$("#ffmpeg-clip").css("background-color", "#FFFFFF");
+						$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
+					}, 2000);
 				})
 		})
 

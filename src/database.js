@@ -35,7 +35,7 @@ exports.getFilteredDB = (fn) => {
             if (err) {
                 fn(db)
             } else {
-                filtered = db.filter((player) => {
+                const filtered = db.filter((player) => {
                     return list.some((slug) => {
                         return player.slug === slug;
                     })
@@ -134,7 +134,7 @@ exports.removePlayer = (slug, fn) => {
 
 exports.getFilter = (fn) => {
     try {
-        slug = config["start.gg"]["Database filter"]
+        const slug = config["start.gg"]["Database filter"]
         if (!!slug) {
             const filter = JSON.parse(fs.readFileSync(this.FILTERSDIRECTORY + slug + ".json"))
             fn(false, filter)

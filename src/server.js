@@ -334,21 +334,22 @@ app.all("/write-config", (req, res) => {
 });
 
 /* lIVE-RECORDING ENDPOINTS */
-app.post("/save-clip", (req, res) => {
-    //save horizontal clip
-    recordLive.saveClip("", req.body.timecode, req.body?.tournament || "default")
-        .then(() => {
-            recordLive.saveClip("vertical", req.body.timecode, req.body?.tournament || "default")
-                .then(() => {
-                    res.sendStatus(200);
-                }).catch((e) => {
-                    logging.warn(`Vertical clip not saved - ${e?.message ?? e}`);
-                    res.sendStatus(207);
-                });
-        }).catch((e) => {
-            logging.warn(`Clip not saved - ${e?.message ?? e}`);
-            res.sendStatus(500);
-        });
+app.post("/save-clip", async (req, res) => {
+    const tournament = req.body?.tournament || "default";
+    try {
+        await recordLive.saveClip("", req.body.timecode, tournament);
+    } catch (e) {
+        logging.warn(`Clip not saved - ${e?.message ?? e}`);
+        return res.sendStatus(500);
+    }
+    // The vertical clip only exists if OBS also records into '<record directory>ertical'
+    try {
+        await recordLive.saveClip("vertical", req.body.timecode, tournament, { optional: true });
+        res.sendStatus(200);
+    } catch (e) {
+        logging.warn(`Vertical clip not saved - ${e?.message ?? e}`);
+        res.sendStatus(207);
+    }
 });
 
 app.get("/recording-status", (req, res) => {

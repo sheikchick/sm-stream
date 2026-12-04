@@ -1,6 +1,6 @@
 const path = require("path");
 const os = require('os');
-const { readFile, writeFile } = require("fs/promises");
+const { readFile, writeFile, rename, unlink } = require("fs/promises");
 const logging = require("./logging");
 
 exports.MELEE = 'melee.json';
@@ -27,8 +27,67 @@ exports.DIRECTORY = "data/json/";
 
 const FORMAT = "utf8";
 
+// Writes to each data file run one at a time, in order. Without this, a read-modify-write (e.g. gameMid
+// setting characters) could interleave with another write (e.g. the UI's Update) and undo it.
+const queues = {};
+const enqueue = (file, task) => {
+    const run = (queues[file] ?? Promise.resolve()).then(task);
+    queues[file] = run.catch(() => { });
+    return run;
+};
+
+const serialize = (file, data) => JSON.stringify(file === this.MELEE ? this.fixMeleeJSON(data) : data);
+
+/**
+ * Write via a temp file and rename, so overlays polling the file never see it empty or half-written.
+ * On Windows the rename fails (EPERM) while anything has the file open, including this server sending
+ * it to an overlay, so keep retrying for up to ~1.5s. Only then fall back to writing the file directly
+ * (not atomic, but better than losing the write).
+ */
+const writeFileAtomic = async (filePath, text) => {
+    const tmp = filePath + ".tmp";
+    await writeFile(tmp, text, FORMAT);
+    for (let attempt = 1; ; attempt++) {
+        try {
+            return await rename(tmp, filePath);
+        } catch (e) {
+            if (!["EPERM", "EACCES", "EBUSY"].includes(e.code)) {
+                throw e;
+            }
+            if (attempt === 20) {
+                await writeFile(filePath, text, FORMAT);
+                await unlink(tmp).catch(() => { });
+                return;
+            }
+            await new Promise((resolve) => setTimeout(resolve, Math.min(attempt * 10, 100)));
+        }
+    }
+};
+
 exports.writeData = async (file, data) => this.DATAFILES.includes(file) &&
-    writeFile(this.DIRECTORY + file, file === this.MELEE ? JSON.stringify(this.fixMeleeJSON(data)) : JSON.stringify(data), FORMAT);
+    enqueue(file, () => writeFileAtomic(this.DIRECTORY + file, serialize(file, data)));
+
+/**
+ * Read a data file, change it and write it back, with no other write to that file in between.
+ * @param {string} file         one of DATAFILES
+ * @param {function} change     receives the current data and returns the new data (may modify it in place
+ *                              and return it); returning undefined leaves the file untouched
+ * @returns {Promise}           resolves to the data as written (or as read, if unchanged)
+ */
+exports.updateData = async (file, change) => {
+    if (!this.DATAFILES.includes(file)) {
+        throw new Error(`${file} is not a data file`);
+    }
+    return enqueue(file, async () => {
+        const current = await this.readData(file);
+        const next = await change(current);
+        if (next === undefined) {
+            return current;
+        }
+        await writeFileAtomic(this.DIRECTORY + file, serialize(file, next));
+        return next;
+    });
+};
 
 exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)
@@ -159,12 +218,12 @@ exports.fixMeleeJSON = (info) => {
         },
         "casters": [
             {
-                "name": info?.casters?.[0].name || "",
-                "pronouns": info?.casters?.[0].pronouns || "",
+                "name": info?.casters?.[0]?.name || "",
+                "pronouns": info?.casters?.[0]?.pronouns || "",
             },
             {
-                "name": info?.casters?.[1].name || "",
-                "pronouns": info?.casters?.[1].pronouns || "",
+                "name": info?.casters?.[1]?.name || "",
+                "pronouns": info?.casters?.[1]?.pronouns || "",
             }
         ],
         "startgg": {
@@ -190,93 +249,4 @@ exports.fixMeleeJSON = (info) => {
         "isHandwarmers": info?.isHandwarmers || false
     }
     return newInfo;
-}
-
-exports.fixCrews = (crew) => {
-    let newCrews = {
-        "crew1": {
-            "name": crew?.crew1?.name || "Crew 1",
-            "activePlayer": {
-                "name": crew?.crew1?.activePlayer?.name || "Player 1",
-                "character": crew?.crew1?.activePlayer?.character || "fox",
-                "colour": crew?.crew1?.activePlayer?.colour || "red",
-                "prefix": crew?.crew1?.activePlayer?.prefix || "",
-                "pronouns": crew?.crew1?.activePlayer?.pronouns || "",
-                "country": crew?.crew1?.activePlayer?.country || "UK",
-                "port": crew?.crew1?.activePlayer?.port || 1
-            },
-            "players": [
-                {
-                    "name": crew?.crew1?.players?.[0]?.name || "Player 1",
-                    "alive": crew?.crew1?.players?.[0]?.alive || true
-                },
-                {
-                    "name": crew?.crew1?.players?.[1]?.name || "Player 2",
-                    "alive": crew?.crew1?.players?.[1]?.alive || true
-                },
-                {
-                    "name": crew?.crew1?.players?.[2]?.name || "Player 3",
-                    "alive": crew?.crew1?.players?.[2]?.alive || true
-                },
-                {
-                    "name": crew?.crew1?.players?.[3]?.name || "Player 4",
-                    "alive": crew?.crew1?.players?.[3]?.alive || true
-                },
-                {
-                    "name": crew?.crew1?.players?.[4]?.name || "Player 5",
-                    "alive": crew?.crew1?.players?.[4]?.alive || true
-                }
-            ],
-            "score": crew?.crew1?.score || 0,
-        },
-        "crew2": {
-            "name": crew?.crew2?.name || "Crew 2",
-            "activePlayer": {
-                "name": crew?.crew2?.activePlayer?.name || "Player 1",
-                "character": crew?.crew2?.activePlayer?.character || "fox",
-                "colour": crew?.crew2?.activePlayer?.colour || "red",
-                "prefix": crew?.crew2?.activePlayer?.prefix || "",
-                "pronouns": crew?.crew2?.activePlayer?.pronouns || "",
-                "country": crew?.crew2?.activePlayer?.country || "UK",
-                "port": crew?.crew2?.activePlayer?.port || 1
-            },
-            "players": [
-                {
-                    "name": crew?.crew2?.players?.[0]?.name || "Player 1",
-                    "alive": crew?.crew2?.players?.[0]?.alive || true
-                },
-                {
-                    "name": crew?.crew2?.players?.[1]?.name || "Player 2",
-                    "alive": crew?.crew2?.players?.[1]?.alive || true
-                },
-                {
-                    "name": crew?.crew2?.players?.[2]?.name || "Player 3",
-                    "alive": crew?.crew2?.players?.[2]?.alive || true
-                },
-                {
-                    "name": crew?.crew2?.players?.[3]?.name || "Player 4",
-                    "alive": crew?.crew2?.players?.[3]?.alive || true
-                },
-                {
-                    "name": crew?.crew2?.players?.[4]?.name || "Player 5",
-                    "alive": crew?.crew2?.players?.[4]?.alive || true
-                }
-            ],
-            "score": crew?.crew2?.score || 0,
-        },
-        "casters": [
-            {
-                "name": crew?.casters?.[0].name || "",
-                "pronouns": crew?.casters?.[0].pronouns || "",
-            },
-            {
-                "name": crew?.casters?.[1].name || "",
-                "pronouns": crew?.casters?.[1].pronouns || "",
-            }
-        ],
-        "seatOrdering": info?.seatOrdering || ["1", "2", "3", "4"],
-        "round": info?.round || "",
-        "tournament": info?.tournament || ""
-    }
-    return newCrews;
 }

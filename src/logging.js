@@ -44,7 +44,7 @@ exports.debugLog = function (str) {
 
 exports.debug = function (str) {
     if (debugMode()) {
-        e = new Error
+        const e = new Error
         console.log(`[${currentTime()}] DEBUG: ${str}`);
         console.error(e.stack)  //to print the stack trace to get line numbers
     }
@@ -59,7 +59,7 @@ exports.outputError = function (str) {
 }
 
 exports.outputErrorVerbose = function (str) {
-    e = new Error
+    const e = new Error
     this.outputError(str);
     this.outputError(e.stack)  //to print the stack trace to get line numbers
 }

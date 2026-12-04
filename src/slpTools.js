@@ -30,7 +30,7 @@ exports.isValidGame = (() => {
     }
     
     return function(game) {
-        settings = game.getSettings();
+        const settings = game.getSettings();
 
         if(this.hasCPU(settings)) {
             logging.log("No contest: Game included CPU player.");
@@ -112,7 +112,7 @@ exports.hasCPU = (settings) => {
  * @param {SlippiGame} game 
  * @returns winner and position
  */
-getSinglesWinner = function(game) {
+const getSinglesWinner = function(game) {
     const {players} = game.getSettings();
     const playersLatestFrame = game.getLatestFrame().players;
 
@@ -132,7 +132,7 @@ getSinglesWinner = function(game) {
  * @param {SlippiGame} game 
  * @returns winner and position
  */
-getDoublesWinner = function(game) {
+const getDoublesWinner = function(game) {
     const {players} = game.getSettings();
 
     const p1Id = players[0].teamId;
