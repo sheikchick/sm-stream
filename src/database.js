@@ -86,6 +86,10 @@ exports.updatePlayer = (player, fn) => {
     db.all(`SELECT * FROM players WHERE slug = ?`,
         player.slug,
         (err, res) => {
+            // This runs in a sqlite callback, outside any promise: a throw here would kill the server
+            if (err) {
+                return fn(err, player.name, 0)
+            }
             let updated = 0
             let updatedPlayer = player;
             if (res.length > 0) {
@@ -95,7 +99,7 @@ exports.updatePlayer = (player, fn) => {
                     name: player.name || res[0].name,
                     country: player.country || res[0].country,
                     prefix: player.prefix,
-                    pronouns: player.pronouns.replace(/\b\w/g, l => l.toUpperCase()),
+                    pronouns: String(player.pronouns || "").replace(/\b\w/g, l => l.toUpperCase()),
                     character: player.character || res[0].character,
                     colour: player.colour || res[0].colour
                 }

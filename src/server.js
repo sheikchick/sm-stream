@@ -257,10 +257,11 @@ app.post("/updatePlayers", (req, res) => {
                 res.sendStatus(200)
             })
             .catch((e) => {
-                res.sentStatus(500).send(e)
+                logging.error(`Failed to update players in the database - ${e}`)
+                res.sendStatus(500)
             })
     } else {
-        res.sendStatus(400).send("No player data found in request");
+        res.status(400).send("No player data found in request");
     }
 });
 
@@ -371,9 +372,11 @@ app.post("/save-clip", (req, res) => {
                 .then(() => {
                     res.sendStatus(200);
                 }).catch((e) => {
+                    logging.warn(`Vertical clip not saved - ${e?.message ?? e}`);
                     res.sendStatus(207);
                 });
         }).catch((e) => {
+            logging.warn(`Clip not saved - ${e?.message ?? e}`);
             res.sendStatus(500);
         });
 });
