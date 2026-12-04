@@ -85,13 +85,22 @@ exports.compareDirectory = (dir) => {
                 ret.directoryStatus = 1
                 return ret
             }
-            if (slippiSettings.connections.some((c) => dir.startsWith(c.folderPath))) {
+            if ((slippiSettings.connections || []).some((c) => dir.startsWith(c.folderPath))) {
                 ret.directoryStatus = 1
                 return ret
             }
             if (dir.startsWith(ret.rootSlpPath))
                 ret.directoryStatus = 1
             return ret
+        })
+        .catch((e) => {
+            // Missing or unreadable Slippi Launcher settings must not stop the app from starting
+            logging.warn(`Could not read Slippi Launcher settings to check the Slippi directory - ${e.message}`)
+            return {
+                "directoryStatus": 0,
+                "rootSlpPath": null,
+                "spectateSlpPath": null
+            }
         })
 }
 

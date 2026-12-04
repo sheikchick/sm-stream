@@ -9,6 +9,13 @@ const e = require("express");
 const ignoredRegex = /^[/\w\.-]+(?<!\.slp)$/;
 const pending = 'pending';
 
+// Per-file states in `games`. A file is only processed while "running".
+const STARTING = 'starting'; // gameStart() in progress
+const RUNNING = 'running';   // game detected, gameMid()/gameEnd() active
+const ENDED = 'ended';       // gameEnd() handled; later writes to this file are ignored
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 let watcher;
 
 /**
@@ -35,41 +42,48 @@ exports.watch = (dir) => {
     const games = {};
     watcher.on("change", (path) => {
         const gameObj = games[path];
-        try {
-            if (!gameObj) {
-                logging.log(`New file at: ${path}`);
 
-                global.gameInProgress = true;
-                
-                games[path] = {
-                    lastUpdate: Promise.all([
-                        processSlp.gameStart(path)
-                    ]).then(([gameObj]) => {
-                        games[path] = {...gameObj, lastUpdate: Promise.resolve()};
-                    })
-                };
-
-                return;
-            }
-        } catch (err) {
-            logging.error(err);
+        if (!gameObj) {
+            // Slippi creates the file before the game-start block is written, so the first change
+            // events can arrive while the file is still incomplete. gameStart() resolves to null in
+            // that case; forgetting the file means the next change event simply tries again.
+            games[path] = { state: STARTING };
+            processSlp.gameStart(path)
+                .then((started) => {
+                    if (!started) {
+                        logging.debugLog(`File not ready yet, waiting for game start: ${path}`);
+                        delete games[path];
+                        return;
+                    }
+                    logging.log(`New file at: ${path}`);
+                    global.gameInProgress = true;
+                    games[path] = { ...started, state: RUNNING, lastUpdate: Promise.resolve() };
+                })
+                .catch((err) => {
+                    logging.error(`Failed to process game start for ${path} - ${err}`);
+                    delete games[path];
+                });
             return;
         }
 
-        const gameEnd = gameObj.game?.getGameEnd();
+        // Still starting, or already finished: a finished file can receive one more write
+        // (Slippi finalising it), which must not be treated as a new game.
+        if (gameObj.state !== RUNNING) {
+            return;
+        }
 
         // Rarely, gameEnd may be true on the second last onChange, as well as the last.
-        // We need to account for this to avoid giving GROM 2 for 1 on wins.
-        if (gameEnd && !gameObj.endHandled) {
+        // Setting the state to ENDED immediately avoids giving GROM 2 for 1 on wins.
+        if (gameObj.game.getGameEnd()) {
             logging.log(`Game over: ${path}`);
-            gameObj.endHandled = true;
-            gameObj.lastUpdate.then(() => {
-                Promise.all([
-                    processSlp.gameEnd(gameObj),
-                ]).then(() => {
-                    delete games[path];
+            gameObj.state = ENDED;
+            gameObj.lastUpdate
+                .then(() => processSlp.gameEnd(gameObj))
+                .catch((err) => logging.error(`Failed to process game end for ${path} - ${err}`))
+                .finally(() => {
+                    // Keep a small marker (not the parsed game) so later writes are ignored.
+                    games[path] = { state: ENDED };
                 });
-            });
             return;
         }
 
@@ -84,13 +98,12 @@ exports.watch = (dir) => {
         // So unlike usual where we would do lastUpdate = lastUpdate.then(gameMid_delayed), we don't even want to
         // queue the next gameMid_delayed() in the first place if lastUpdate is not complete.
         
+        // lastUpdate never rejects (errors are caught below), so this race cannot reject either.
         Promise.race([gameObj.lastUpdate, pending]).then((promise) => {
-            if (promise !== pending) {
-                games[path].lastUpdate = new Promise((resolve) => 
-                    setTimeout(() => 
-                        resolve(processSlp.gameMid(gameObj)
-                    ), 500)
-                );
+            if (promise !== pending && gameObj.state === RUNNING) {
+                gameObj.lastUpdate = delay(500)
+                    .then(() => processSlp.gameMid(gameObj))
+                    .catch((err) => logging.error(`Failed to process mid-game update for ${path} - ${err}`));
             }
         });
     });

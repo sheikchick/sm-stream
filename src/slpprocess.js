@@ -185,11 +185,15 @@ exports.test = async (path) => {
 /**
  * Executed on game start
  * @param {*} path  Path to the .slp file
- * @returns         Write output to melee.json
+ * @returns         Write output to melee.json; resolves to null if the file does not contain
+ *                  the game-start block yet (Slippi is still writing it)
  */
 exports.gameStart = async (path) => {
     const game = new SlippiGame(path, { processOnTheFly: true });
     const settings = game.getSettings();
+    if (!settings?.players?.length) {
+        return null;
+    }
     const teams = slpTools.getSlippiTeams(settings.players);
 
     //Change scene to GameScene if game has been played for less than 10 seconds to avoid mismatched scenes when streaming Netplay
@@ -274,7 +278,7 @@ exports.gameMid = async ({ game, settings, teams }) => {
                 if(p1char) info[`team${index + 1}`].players[0].character = p1char
                 if(p2char) info[`team${index + 1}`].players[1].character = p2char
             });
-            return writeData(MELEE, info);
+            return await writeData(MELEE, info);
         }
     } catch (e) {
         logging.error(e)
