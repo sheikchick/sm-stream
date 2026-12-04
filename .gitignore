@@ -63,3 +63,4 @@ data/json/tournaments/*
 !data/json/tournaments/sm-test/
 log.txt
 tournaments/**
+docs/sample-slp/
