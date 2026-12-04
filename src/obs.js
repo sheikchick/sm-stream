@@ -4,31 +4,81 @@ const OBSWebSocket = require('obs-websocket-js').default;
 const logging = require("./logging.js");
 
 
+const RECONNECT_DELAY = 10000;
+
+// Each loadObs() call starts a new connection attempt; anything belonging to an older attempt
+// (its socket, its close handler, its retry timer) is dropped so it cannot interfere.
+let attempt = 0;
+let socket = null;
+let reconnectTimer = null;
+
+/**
+ * Connect to OBS with the websocket settings in config, replacing any existing connection.
+ * Keeps retrying every RECONNECT_DELAY ms while OBS is unreachable or after it disconnects.
+ */
 exports.loadObs = async () => {
-    const _obs = new OBSWebSocket();
+    const current = ++attempt;
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+    await unloadObs();
+    return connect(current, true);
+};
+
+const connect = async (current, firstTry) => {
     const wsSettings = config["OBS"]["Websocket"];
 
     //defaults
     const host = wsSettings["Host"] || "127.0.0.1";
     const port = wsSettings["Port"] || "4455";
-    const pass = wsSettings["Password"];
+    // OBS with authentication turned off needs no password
+    const pass = wsSettings["Password"] || undefined;
 
-    logging.log(`Connecting to OBS at ${host}:${port}`)
-    if (pass.length >= 6) {
-        return _obs.connect(`ws://${host}:${port}`, pass).then(() => {
-            logging.log("OBS WebSocket connected");
-            global.obs = _obs;
-            /*if (browserTransition) {
-                return refreshBrowserTransition(browserTransition);
-            }*/
-        }).catch(() => {
-            logging.error("Failed to connect to OBS, disconnecting...", false);
-            unloadObs();
-        });
-    } else {
-        logging.error("OBS websocket password provided is too short, disconnecting...", false);
-        unloadObs();
+    const _obs = new OBSWebSocket();
+    socket = _obs;
+    if (firstTry) {
+        logging.log(`Connecting to OBS at ${host}:${port}`)
     }
+    try {
+        await _obs.connect(`ws://${host}:${port}`, pass);
+    } catch (e) {
+        if (current === attempt) {
+            if (firstTry) {
+                logging.error(`Failed to connect to OBS (${e.message || e.code}), retrying every ${RECONNECT_DELAY / 1000}s...`, false);
+            }
+            scheduleReconnect(current);
+        }
+        return;
+    }
+    if (current !== attempt) {
+        // settings changed while connecting
+        _obs.disconnect();
+        return;
+    }
+    logging.log("OBS WebSocket connected");
+    global.obs = _obs;
+    _obs.on("ConnectionClosed", () => {
+        if (current !== attempt) {
+            return;
+        }
+        logging.warn(`OBS WebSocket disconnected, retrying every ${RECONNECT_DELAY / 1000}s...`);
+        global.obs = null;
+        scheduleReconnect(current);
+    });
+    /*if (browserTransition) {
+        return refreshBrowserTransition(browserTransition);
+    }*/
+};
+
+const scheduleReconnect = (current) => {
+    if (reconnectTimer) {
+        return;
+    }
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (current === attempt) {
+            connect(current, false);
+        }
+    }, RECONNECT_DELAY);
 };
 
 
@@ -75,10 +125,14 @@ const refreshBrowserTransition = async (configTransition) => {
     }
 };
 
-const unloadObs = () => {
-    logging.log('OBS WebSocket unloaded');
-    global.obs?.disconnect();
+const unloadObs = async () => {
+    const old = socket;
+    socket = null;
     global.obs = null;
+    if (old) {
+        await old.disconnect().catch(() => { });
+        logging.log('OBS WebSocket unloaded');
+    }
 };
 
 /**

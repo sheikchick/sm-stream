@@ -16,12 +16,6 @@ const FORMAT = "utf8";
 
 const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
 
-//Hacky solution for getting most played between Sheik and Zelda per person
-var sheikZeldaPlaytime = {
-    team1: [{ "zelda": 0, "sheik": 0 }, { "zelda": 0, "sheik": 0 }],
-    team2: [{ "zelda": 0, "sheik": 0 }, { "zelda": 0, "sheik": 0 }]
-}
-
 /**
  * Check if a new set has started and set up the info.json file appropriately
  */
@@ -53,12 +47,6 @@ exports.checkSetStart = (() => {
                 info.team1.score = 0;
                 info.team2.score = 0;
                 currentSet = [];
-
-                sheikZeldaPlaytime = {
-                    team1: [{ "zelda": 0, "sheik": 0 }, { "zelda": 0, "sheik": 0 }],
-                    team2: [{ "zelda": 0, "sheik": 0 }, { "zelda": 0, "sheik": 0 }]
-                }
-
 
                 if (isGameStart || !global.timecode) {
                     getTimecode().then((timecode) => {
@@ -268,13 +256,7 @@ exports.gameMid = async ({ game, settings, teams }) => {
             }
             teams.forEach(([p, pd = {}], index) => {
                 p1char = slpTools.getLatestCharacter(p, playersLatestFrame)
-                if (p1char === "zelda" || p1char === "sheik") {
-                    sheikZeldaPlaytime[`team${index + 1}`][0][p1char] += 1;
-                }
                 p2char = slpTools.getLatestCharacter(pd, playersLatestFrame)
-                if (p2char === "zelda" || p2char === "sheik") {
-                    sheikZeldaPlaytime[`team${index + 1}`][1][p2char] += 1;
-                }
                 if(p1char) info[`team${index + 1}`].players[0].character = p1char
                 if(p2char) info[`team${index + 1}`].players[1].character = p2char
             });
@@ -334,16 +316,16 @@ exports.gameEnd = async ({ game, settings, teams }) => {
     const gameData = teams.reduce((acc, [player, playerDoubles], index) => {
         const key = index + 1
 
-        //get most playtime between sheik and zelda
+        //for Sheik/Zelda, record whichever was played most this game
         p1Char = slpTools.getCharacter(player)
         p2Char = ""
         if (p1Char.character === "zelda" || p1Char.character === "sheik") {
-            sheikZeldaPlaytime[`team${key}`][0].sheik >= sheikZeldaPlaytime[`team${key}`][0].zelda ? p1Char.character = "sheik" : p1Char.character = "zelda";
+            p1Char.character = slpTools.getMostPlayedSheikZelda(game, player.playerIndex) || p1Char.character;
         }
         if (settings.players.length === 4) {
             p2Char = slpTools.getCharacter(playerDoubles)
             if (p2Char.character === "zelda" || p2Char.character === "sheik") {
-                sheikZeldaPlaytime[`team${key}`][1].sheik >= sheikZeldaPlaytime[`team${key}`][1].zelda ? p2Char.character = "sheik" : p2Char.character = "zelda";
+                p2Char.character = slpTools.getMostPlayedSheikZelda(game, playerDoubles.playerIndex) || p2Char.character;
             }
         }
 

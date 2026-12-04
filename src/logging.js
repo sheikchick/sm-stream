@@ -3,37 +3,47 @@ const { appendFile } = require("fs/promises");
 
 exports.LOGFILE = "log.txt";
 
+// config is a global set once config.json has been read; until then (or if
+// reading it fails) log to the console only, so logging can never throw.
+function fileLogging() {
+    return global.config?.["File Logging"] ?? {};
+}
+
+function debugMode() {
+    return global.config?.["Slippi"]?.["Debug Mode"] === "true";
+}
+
 exports.log = function (str, tag) {
     console.log(`[${currentTime()}] ${tag ? tag.toUpperCase() : "INFO"}: ${str}`);
-    if (config["File Logging"]["Output to file"] === "true") {
-        config["File Logging"]["All logs"] && this.output(str)
+    if (fileLogging()["Output to file"] === "true") {
+        fileLogging()["All logs"] === "true" && this.output(str)
     }
 }
 
 exports.warn = function (str) {
     console.error(`[${currentTime()}] WARN: ${str}`);
-    if (config["File Logging"]["Output to file"] === "true") {
+    if (fileLogging()["Output to file"] === "true") {
         this.output(str, "WARN")
     }
 }
 
 exports.error = function (str, verbose = true) {
     console.error(`[${currentTime()}] ERROR: ${str}`);
-    if (config["File Logging"]["Output to file"] === "true") {
-        config["File Logging"]["Verbose"] && verbose
+    if (fileLogging()["Output to file"] === "true") {
+        fileLogging()["Verbose"] === "true" && verbose
             ? this.outputErrorVerbose(str)
             : this.outputError(str)
     };
 }
 
 exports.debugLog = function (str) {
-    if (config["Slippi"]["Debug Mode"] === "true") {
+    if (debugMode()) {
         console.log(`[${currentTime()}] DEBUG: ${str}`);
     }
 }
 
 exports.debug = function (str) {
-    if (config["Slippi"]["Debug Mode"] === "true") {
+    if (debugMode()) {
         e = new Error
         console.log(`[${currentTime()}] DEBUG: ${str}`);
         console.error(e.stack)  //to print the stack trace to get line numbers
