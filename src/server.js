@@ -15,7 +15,7 @@ const playerDB = require("./database.js")
 const { loadObs } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
-const { readData, writeData, updateTournament, compareDirectory, MELEE, CREWS, CHARACTERDATA, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
+const { readData, writeData, updateTournament, MELEE, CREWS, CHARACTERDATA, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
 const { checkSetStart, test } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
@@ -203,11 +203,15 @@ app.post("/getPlayer", (req, res) => {
 
 app.post("/deletePlayer", (req, res) => {
     if (!!req.body.player) {
-        playerDB.removePlayer(req.body.player.slug, (err) => {
+        playerDB.removePlayer(req.body.player.slug, (err, removed) => {
             if (err) {
-                res.sendStatus(200)
+                logging.error(`Failed to remove player '${req.body.player.slug}' from database - ${err}`)
+                res.sendStatus(500)
             } else {
-                logging.log(`Removed player '${req.body.player.name}' from database.`)
+                // Not found means it is already gone, so the client can still drop the row
+                removed
+                    ? logging.log(`Removed player '${req.body.player.name}' from database.`)
+                    : logging.warn(`Player '${req.body.player.slug}' was not in the database.`)
                 res.sendStatus(200)
             }
         })
@@ -494,8 +498,7 @@ async function startApp() {
     server = app.listen(config.Web.Port, () => {
         logging.log("Web application listening on port " + config.Web.Port)
     });
-    //file read
-    compareDirectory(config['Slippi']['Directory'])
+    //file read (watch() also checks the directory against Slippi Launcher's settings)
     watch(config['Slippi']['Directory'], true);
     //realtime
     //realtime.start("127.0.0.1", Ports.DEFAULT);

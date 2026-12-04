@@ -12,23 +12,25 @@ exports.read = (onConfigRead) => fs.readFile(configPath)
         onConfigRead();
     });
 
-exports.write = async (data) => {
-    fs.writeFile(configPath, JSON.stringify(data), FORMAT)
+exports.write = (data) => {
+    // Read the old values before writing: /saveFilter passes the global config object itself
+    const dir = global.config["Slippi"]["Directory"]
+    const ws = { ...global.config["OBS"]["Websocket"] }
+    return fs.writeFile(configPath, JSON.stringify(data), FORMAT)
         .then(() => {
             logging.log("Config updated")
-            let dir = global.config["Slippi"]["Directory"]
-            let ws = global.config["OBS"]["Websocket"]
             global.config = data;
             if(ws["Host"] !== data["OBS"]["Websocket"]["Host"] 
                 || ws["Port"] !== data["OBS"]["Websocket"]["Port"] 
                 || ws["Password"] !== data["OBS"]["Websocket"]["Password"]) {
                 loadObs()
             }
-            if(ws !== data['Slippi']['Directory']) {
-                watch(config['Slippi']['Directory']);
+            if(dir !== data['Slippi']['Directory']) {
+                watch(data['Slippi']['Directory']);
             }
         })
         .catch((e) => {
             logging.error("Error writing config - " + e)
+            throw e
         });
 }

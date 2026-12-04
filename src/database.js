@@ -142,19 +142,11 @@ exports.addIfNotExists = (player, fn) => {
 }
 
 exports.removePlayer = (slug, fn) => {
-    db.all(`SELECT * FROM players WHERE slug = ?`,
+    db.run(`DELETE FROM players WHERE slug = ?`,
         slug,
-        (err, res) => {
-            if (err) {
-                fn(true)
-            }
-            if (res.length > 0) {
-                db.run(`DELETE FROM players WHERE slug = ?`,
-                    { slug: slug },
-                    () => {
-                        fn(false)
-                    })
-            }
+        function (err) {
+            // `this.changes` is the number of rows deleted; 0 means no player had this slug
+            fn(err, !err && this.changes > 0)
         });
 }
 

@@ -24,10 +24,13 @@ let watcher;
  */
 exports.watch = (dir) => {
     logging.log(`Searching for files in '${dir}'`)
-    compareDirectory(dir).then(valid => {
-        valid
-            ? logging.log(`Valid Slippi directory: '${dir}'`)
-            : logging.warn(`Invalid Slippi directory, make sure it is set to the correct folder: '${dir}'`) 
+    compareDirectory(dir).then(({ directoryStatus, rootSlpPath }) => {
+        if (directoryStatus === 1) {
+            logging.log(`Valid Slippi directory: '${dir}'`)
+        } else if (rootSlpPath) {
+            logging.warn(`Invalid Slippi directory, make sure it is set to the correct folder: '${dir}'`)
+        }
+        // no rootSlpPath: Slippi Launcher settings could not be read, compareDirectory already warned
     })
 
     watcher?.close();

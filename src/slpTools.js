@@ -43,7 +43,7 @@ exports.isValidGame = (() => {
         }
         const stats = game.getStats();
 
-        if(stats.playableGameCount < 2700) {
+        if(stats.playableFrameCount < 2700) {
             logging.log("No contest: Game less than 45 seconds.");
             return false;
         }
@@ -587,6 +587,25 @@ exports.charactersByName = Object.values(characters).reduce((acc, cur) => {
 exports.getLatestCharacter = (playerSettings, playersLatestFrame) => {
     const character = characters[playersLatestFrame[playerSettings.playerIndex]?.post.internalCharacterId];
     return character?.character;
+};
+
+/**
+ * Whether a Sheik/Zelda player spent more of this game as Sheik or as Zelda, counted from the
+ * game's frames (transformations do not show up in game.getSettings()). Ties go to Sheik.
+ * @returns {"sheik"|"zelda"|undefined} undefined if the player was never Sheik or Zelda
+ */
+exports.getMostPlayedSheikZelda = (game, playerIndex) => {
+    const time = { sheik: 0, zelda: 0 };
+    for (const frame of Object.values(game.getFrames())) {
+        const character = characters[frame.players?.[playerIndex]?.post?.internalCharacterId]?.character;
+        if (character in time) {
+            time[character]++;
+        }
+    }
+    if (!time.sheik && !time.zelda) {
+        return undefined;
+    }
+    return time.sheik >= time.zelda ? "sheik" : "zelda";
 };
 
 exports.getCharacter = ({characterId, characterColor}) => {
