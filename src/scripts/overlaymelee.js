@@ -104,7 +104,7 @@ function update() {
 			tournament: $("#tournament-change").val(),
 			isDoubles,
 			bestOf: bestOfValue,
-			isHandwarmer: $("#handwarmer").prop("checked")
+			isHandwarmers: $("#handwarmer").prop("checked")
 		}),
 		signal: updateController.signal
 	}).then(() => {
@@ -355,7 +355,7 @@ function fixInfo(info) {
 		"tournament": info?.tournament || "",
 		"isDoubles": info?.isDoubles || false,
 		"bestOf": info?.bestOf || 5,
-		"isHandwarmer": info?.isHandwarmer || false
+		"isHandwarmers": info?.isHandwarmers || false
 	}
 	return newInfo;
 }

@@ -3,9 +3,7 @@ const os = require('os');
 const { readFile, writeFile } = require("fs/promises");
 const logging = require("./logging");
 
-const TOURNAMENTSETS =
-
-    exports.MELEE = 'melee.json';
+exports.MELEE = 'melee.json';
 exports.CREWS = 'crews.json';
 exports.CURRENTSET = 'current-set.json';
 exports.MATCHRESULT = 'match-result.json';
@@ -42,27 +40,30 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
         .then((json) => file === this.MELEE ? this.fixMeleeJSON(json) : json)
     : {};
 
-exports.updateTournament = async (data, index, tournamentFilename) => {
-    const tournamentPath = path.join("data/json/tournaments/", tournamentFilename);
-    const jsonFile = path.join("data/json/tournaments/", tournamentPath, TOURNAMENTSETS);
-    readFile(jsonFile, FORMAT)
-        .then((readFile) => {
-            var parsedFile = JSON.parse(readFile)
-            parsedFile[index] = (data)
-            writeFile(jsonFile, JSON.stringify(parsedFile), FORMAT).then(() => {
-                logging.log(`Modified match data "${data.team1.names[0]} vs ${data.team2.names[0]}" in /${tournamentPath}/`)
-            })
-                .catch((e) => {
-                    const message = `Failed to write ${jsonFile}: ${e}`;
-                    console.error(message)
-                    throw new Error(message);
-                });
-        })
-        .catch(() => {
-            const message = `File ${jsonFile} doesn't exist`;
-            console.error(message)
-            throw new Error(message);
-        });
+/**
+ * Replace one set in a tournament's tournament-sets.json
+ * @param {*} data                      the set, in the shape slpprocess checkSetEnd writes
+ * @param {number} index                position of the set in the file
+ * @param {string} tournamentName       tournament name; made folder-safe the same way checkSetEnd does
+ * @returns {Promise}                   rejects if the file is missing/unreadable, the index is out of range, or the write fails
+ */
+exports.updateTournament = async (data, index, tournamentName) => {
+    const tournamentFolder = tournamentName ? String(tournamentName).replace(/[^a-z0-9]/gi, "-") : "default";
+    const jsonFile = path.join(this.DIRECTORY, "tournaments", tournamentFolder, this.TOURNAMENTSETS);
+
+    let sets;
+    try {
+        sets = JSON.parse(await readFile(jsonFile, FORMAT));
+    } catch (e) {
+        throw new Error(`Could not read ${jsonFile} - ${e.message}`);
+    }
+    const i = Number(index);
+    if (!Number.isInteger(i) || i < 0 || i >= sets.length) {
+        throw new Error(`Set index ${index} is out of range for ${jsonFile} (${sets.length} sets)`);
+    }
+    sets[i] = data;
+    await writeFile(jsonFile, JSON.stringify(sets), FORMAT);
+    logging.log(`Modified match data "${data?.team1?.names?.[0]} vs ${data?.team2?.names?.[0]}" in /${tournamentFolder}/`);
 };
 
 /**

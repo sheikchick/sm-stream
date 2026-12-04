@@ -145,7 +145,7 @@ exports.changeScene = (() => {
     return async (sceneName) => {
         if (config["OBS"]["Scenes"]["Auto-swap Scenes"] === "true") {
             readData(MELEE).then((info) => {
-                if (info.handwarmers !== false && (info.round !== "Friendlies" || config["OBS"]["Scenes"]["Swap scenes on friendlies"] === "true")) {
+                if (!info.isHandwarmers && (info.round !== "Friendlies" || config["OBS"]["Scenes"]["Swap scenes on friendlies"] === "true")) {
                     return obs?.call(setCurrentProgramScene, { sceneName })
                         .then(() => {
                             logging.log(`Changed scene to ${sceneName}.`);
