@@ -15,7 +15,7 @@ const playerDB = require("./database.js")
 const { loadObs } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
-const { readData, writeData, updateTournament, MELEE, CREWS, CHARACTERDATA, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
+const { readData, writeData, updateTournament, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
 const { checkSetStart, test } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
@@ -269,28 +269,6 @@ app.post("/updatePlayers", (req, res) => {
     }
 });
 
-app.post("/addPlayers", (req, res) => {
-    if (!!req.body.players) {
-        count = 0;
-        promises = []
-        for (let player of req.body.players) {
-            promises.push(new Promise((res, rej) => {
-                playerDB.addIfNotExists(player, (err, data) => {
-                    if (!err) {
-                        count++;
-                    }
-                })
-            }))
-        }
-        Promise.all(promises).then(() => {
-            logging.log(`Added ${count} players to the database.`)
-            res.sendStatus(200)
-        })
-    } else {
-        res.sendStatus(400);
-    }
-});
-
 app.post("/addPlayer", (req, res) => {
     if (!!req.body.player) {
         playerDB.addPlayer(req.body.player, (err, data) => {
@@ -331,18 +309,6 @@ app.post("/saveFilter", (req, res) => {
 
 
 /* TOURNAMENT SET DATA */
-
-app.get(`/tournaments`, (req, res) => {
-    fs.readdir(path.join(process.cwd(), DIRECTORY, "tournaments"), { withFileTypes: true }).then((files) => {
-        const json = '.json';
-        const data = files.filter((f) => f.isFile() && f.name.endsWith(json));
-        const output = []
-        data.forEach((element) => {
-            output.push(element.name)
-        })
-        res.json(output)
-    });
-})
 
 app.get(`/tournaments/*`, (req, res) => {
     res.sendFile(path.join(process.cwd(), DIRECTORY, `${req.path}`), (error) => {
@@ -426,22 +392,6 @@ app.all("/update-set", (req, res) => {
         })
 });
 
-app.all("/player-character", (req, res) => {
-    readData(CHARACTERDATA)
-        .then((data) => {
-            if (data.hasOwnProperty(req.body.id)) {
-                res.json({
-                    "name": data[req.body.id].name || "",
-                    "character": data[req.body.id].character || "",
-                    "colour": data[req.body.id].colour || "",
-                })
-            } else {
-                res.sendStatus(404)
-            }
-        })
-        .catch(() => res.sendStatus(500));
-});
-
 /* CHARACTER INFO ENDPOINTS */
 
 app.get("/character/:characterName", (req, res) => {
@@ -464,18 +414,6 @@ app.get(`/csp`, (req, res) => {
 app.get(`/stock`, (req, res) => {
     const { query: { character, colour, overlay } } = req;
     res.sendFile(charInfo.getStock(character, colour, overlay));
-});
-
-app.get(`/pm/css`, (req, res) => {
-    res.sendFile(charInfo.getPMCss(req.query.character));
-});
-
-app.get(`/pm/csp`, (req, res) => {
-    res.sendFile(charInfo.getPMCsp(req.query.character));
-});
-
-app.get(`/pm/stock`, (req, res) => {
-    res.sendFile(charInfo.getPMStock(req.query.character));
 });
 
 //fete stock icons

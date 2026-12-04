@@ -154,7 +154,7 @@ getDoublesWinner = function(game) {
                 {stocksRemaining: 0, percent: 0};
             return {
                 stocks: acc.stocks + stocksRemaining,
-                damage: acc.damage + stocksRemaining ? percent : 0
+                damage: acc.damage + (stocksRemaining ? percent : 0)
             };
         }, {stocks: 0, damage: 0}));
         return acc;

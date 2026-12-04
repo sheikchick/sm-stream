@@ -136,22 +136,14 @@ checkSetEnd = async (info) => {
                                     isDoubles: info.isDoubles,
                                     games: currentSet
                                 }
-                                //create directory if not exists
-                                mkdir(tournamentPath)
-                                    .then(() => {
-                                        createFile(jsonFile, data, info, tournamentName)
-                                        if (config["OBS"]["VODs"]["Auto-record"] === "true") {
-                                            logging.log("Saving VOD in 20s")
-                                            setTimeout(() => { recordLive.createVod(data, info.tournament) }, 20000)
-                                        }
-                                    })
-                                    .catch(() => { //redundant butt just in case
-                                        createFile(jsonFile, data, info, tournamentName)
-                                        if (config["OBS"]["VODs"]["Auto-record"] === "true") {
-                                            logging.log("Saving VOD in 20s")
-                                            setTimeout(() => { recordLive.createVod(data, info.tournament) }, 20000)
-                                        }
-                                    })
+                                //create the tournament folder (and data/json/tournaments/ if missing); no error if it exists
+                                mkdir(tournamentPath, { recursive: true })
+                                    .then(() => createFile(jsonFile, data, info, tournamentName))
+                                    .catch((e) => logging.error(`Failed to create ${tournamentPath}: ${e}`))
+                                if (config["OBS"]["VODs"]["Auto-record"] === "true") {
+                                    logging.log("Saving VOD in 20s")
+                                    setTimeout(() => { recordLive.createVod(data, info.tournament) }, 20000)
+                                }
                             })
                     })
             })

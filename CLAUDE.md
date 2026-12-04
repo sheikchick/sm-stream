@@ -33,7 +33,7 @@ A local Node.js/Express app for running Super Smash Bros. Melee tournament strea
 **Three kinds of front end, all talking to the same server:**
 1. Control panel pages — Handlebars layouts in `src/views/layouts/*.hbs` (auto-routed as `/<layoutName>`, e.g. `/melee`, `/crews`, `/database`, `/tools`, `/config`) with partials in `src/views/partials/`, and browser JS/CSS in `src/scripts/` and `src/css/` (served at `/scripts` and `/css`). These are plain jQuery scripts, not modules. The start.gg GraphQL API is called **from the browser** (`src/scripts/startgg.js`) using the API key injected into the page by `guiData()`; the server-side `src/startgg.js` is only used for auto-submitting results.
 2. Stream overlays: `server.js` serves each `tournaments/<name>/*.html` at `/overlay/<name>/<file>`, plus an optional `static/` dir. They are served from this app, not opened as local files, because of CORS restrictions in the Chromium build OBS uses. Overlays poll `/melee.json` and the other data endpoints. See the rule below about this folder.
-3. Asset endpoints — `/csp`, `/stock`, `/css`, `/vs`, `/fete`, `/pm/*`, `/character/:name` resolve character/colour names to images in `static/img/` via `charinfo.js`.
+3. Asset endpoints — `/csp`, `/stock`, `/css`, `/vs`, `/fete`, `/saga`, `/character/:name` resolve character/colour names to images in `static/img/` via `charinfo.js`.
 
 **Player database.** `src/database.js` uses sqlite3 at `data/database.db` (single `players` table keyed by start.gg slug). "Filters" are per-tournament slug lists in `data/database-filters/<slug>.json`; the active one is `config["start.gg"]["Database filter"]`.
 

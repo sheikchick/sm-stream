@@ -123,24 +123,6 @@ exports.updatePlayer = (player, fn) => {
 
 }
 
-exports.addIfNotExists = (player, fn) => {
-    db.run(
-        `INSERT INTO players(slug, name, country, prefix, pronouns, character, colour) VALUES (?,?,?,?,?,?,?)`,
-        [
-            player.slug,
-            player.name,
-            player.country,
-            player.prefix,
-            player.pronouns,
-            player.character,
-            player.colour
-        ],
-        (err, res) => {
-            fn(err, player.name)
-        }
-    )
-}
-
 exports.removePlayer = (slug, fn) => {
     db.run(`DELETE FROM players WHERE slug = ?`,
         slug,
