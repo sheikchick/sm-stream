@@ -616,7 +616,7 @@ function clip() {
 					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
 				}, 2000);
 				return;
-			}, 5000);
+			}, 30000); // the server cuts two clips with ffmpeg before answering
 
 			$("#ffmpeg-clip").css("background-color", "#9146FF");
 			$("#ffmpeg-clip").css("border-bottom", "3px solid #44158a");
@@ -666,6 +666,20 @@ function clip() {
 							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
 						}, 2000);
 					}
+				})
+				.catch((e) => {
+					if (recordController.signal.aborted) {
+						return // the timeout already showed the error
+					}
+					clearTimeout(recordTimeout)
+					console.error(e)
+					$("#ffmpeg-clip").css("background-color", "#F56262");
+					$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
+					setTimeout(function () {
+						$(".clip").attr("src", "static/img/clip.svg");
+						$("#ffmpeg-clip").css("background-color", "#FFFFFF");
+						$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
+					}, 2000);
 				})
 		})
 

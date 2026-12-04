@@ -2,8 +2,7 @@ const GAME = "melee"
 
 function update() {
 	const updateController = new AbortController()
-	const updateTimeout = setTimeout(() => {
-		updateController.abort()
+	const showUpdateError = () => {
 		$(".update").css("background-color", "#F56262");
 		$(".update").css("border-bottom", "3px solid #F53535");
 		$(".update").text("Error ");
@@ -14,6 +13,10 @@ function update() {
 			$(".update").text("Update ");
 			$(".update").append('<i class="fa fa-sync"></i>')
 		}, 2000);
+	}
+	const updateTimeout = setTimeout(() => {
+		updateController.abort()
+		showUpdateError()
 	}, 5000);
 	fetch("/update-melee", {
 		method: 'POST',
@@ -107,7 +110,10 @@ function update() {
 			isHandwarmers: $("#handwarmer").prop("checked")
 		}),
 		signal: updateController.signal
-	}).then(() => {
+	}).then((response) => {
+		if (!response.ok) {
+			throw new Error(`Update failed: HTTP ${response.status}`)
+		}
 		clearTimeout(updateTimeout)
 		$(".update").css("background-color", "#55F76B");
 		$(".update").css("border-bottom", "3px solid #349641");
@@ -119,6 +125,13 @@ function update() {
 			$(".update").text("Update ");
 			$(".update").append('<i class="fa fa-sync"></i>')
 		}, 2000);
+	}).catch((e) => {
+		if (updateController.signal.aborted) {
+			return // the timeout already showed the error
+		}
+		clearTimeout(updateTimeout)
+		console.error(e)
+		showUpdateError()
 	})
 }
 
@@ -327,12 +340,12 @@ function fixInfo(info) {
 		},
 		"casters": [
 			{
-				"name": info?.casters?.[0].name || "",
-				"pronouns": info?.casters?.[0].pronouns || "",
+				"name": info?.casters?.[0]?.name || "",
+				"pronouns": info?.casters?.[0]?.pronouns || "",
 			},
 			{
-				"name": info?.casters?.[1].name || "",
-				"pronouns": info?.casters?.[1].pronouns || "",
+				"name": info?.casters?.[1]?.name || "",
+				"pronouns": info?.casters?.[1]?.pronouns || "",
 			}
 		],
 		"startgg": {

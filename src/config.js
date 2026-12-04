@@ -6,9 +6,45 @@ const { watch } = require("./slpwatch.js");
 const configPath = './config.json';
 const FORMAT = "utf8";
 
+// Keys moved into OBS.Output (older configs had OBS.VODs, with 'Auto-record', and OBS['Clip Length'])
+const MOVED_TO_OUTPUT = ["VODs", "Clip Length", "Auto-output clips"];
+
+/** Bring an older config.json up to date. Returns true if anything changed. */
+const migrate = (config) => {
+    const obs = config?.["OBS"];
+    if (!obs) return false;
+    const before = JSON.stringify(obs);
+    const current = obs["Output"] ?? {};
+    const vods = obs["VODs"] ?? {};
+    // The settings page shows keys in object order, so build them in the order they should appear
+    const output = {
+        "Output path": current["Output path"] ?? vods["Output path"] ?? "",
+        "Auto-output VODs": current["Auto-output VODs"] ?? vods["Auto-output VODs"] ?? vods["Auto-record"] ?? "false",
+        "Auto-output clips": current["Auto-output clips"] ?? obs["Auto-output clips"] ?? "true",
+        "Clip Length": current["Clip Length"] ?? obs["Clip Length"] ?? "30",
+        ...current,
+    };
+    // Output takes the place of the first old key it replaces
+    const entries = [];
+    for (const [key, value] of Object.entries(obs)) {
+        if (key === "Output" || MOVED_TO_OUTPUT.includes(key)) {
+            if (!entries.some(([k]) => k === "Output")) entries.push(["Output", output]);
+        } else {
+            entries.push([key, value]);
+        }
+    }
+    if (!entries.some(([k]) => k === "Output")) entries.push(["Output", output]);
+    config["OBS"] = Object.fromEntries(entries);
+    return JSON.stringify(config["OBS"]) !== before;
+};
+
 exports.read = (onConfigRead) => fs.readFile(configPath)
-    .then((f) => {
+    .then(async (f) => {
         global.config = JSON.parse(f);
+        if (migrate(global.config)) {
+            await fs.writeFile(configPath, JSON.stringify(global.config), FORMAT);
+            logging.log("Updated config.json to the current settings layout");
+        }
         onConfigRead();
     });
 

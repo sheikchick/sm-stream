@@ -8,6 +8,13 @@ const { msToHHmmss: msToHHmmss, replaceIllegal } = require("./util.js")
 
 const FILENOTFOUND = "FILE NOT FOUND";
 
+/** What saveClip did */
+exports.CLIP = {
+    SAVED: "saved",       // ffmpeg cut the clip
+    BAT_ONLY: "bat-only", // 'Auto-output clips' is off: only the .bat command was written
+    SKIPPED: "skipped",   // optional clip with no recording to cut from: nothing written
+};
+
 const createFfmpeg = () => {
     let path = config?.["OBS"]?.["ffmpeg Path"]
     let ffmpegInstance = new ffmpeg()
@@ -21,9 +28,10 @@ const createFfmpeg = () => {
     return ffmpegInstance
 }
 
+/** Append the set's ffmpeg command to the tournament's _vods.bat, and cut the VOD if 'Auto-output VODs' is on */
 exports.createVod = (data, tournamentName) => {
     try {
-        const outputPath = config?.["OBS"]?.["VODs"]?.["Output path"] || path.join(process.cwd(), "vods")
+        const outputPath = config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods")
         const tournamentFolder = tournamentName ? tournamentName.replace(/[^a-z0-9]/gi, "-") : 'default'
         const tournamentDir = path.join(outputPath, tournamentFolder)
         const p1Name = `${data.team1.names[0]}${data.isDoubles || false ? ` & ${data.team1.names[1]}` : ""}`
@@ -46,9 +54,9 @@ exports.createVod = (data, tournamentName) => {
 }
 
 const saveVodFile = (vod, startTimestamp, videoLength, outputPath) => new Promise((resolve, reject) => {
-    if (config["OBS"]["VODs"]["Auto-record"] !== "true") {
-        logging.debugLog(`Auto-record disabled, not saving VOD`);
-        resolve();
+    if (config["OBS"]["Output"]["Auto-output VODs"] !== "true") {
+        logging.debugLog(`Auto-output VODs disabled, not saving VOD`);
+        return resolve();
     }
     var command = createFfmpeg();
     command
@@ -77,23 +85,31 @@ const saveVodFile = (vod, startTimestamp, videoLength, outputPath) => new Promis
 });
 
 /**
- * Cut the last "Clip Length" seconds before `timecode` out of the latest OBS recording.
- * Rejects (rather than hanging) if OBS is not connected or not recording, or the recording file can't be found.
+ * Cut the last "Clip Length" seconds before `timecode` out of the latest OBS recording, in the
+ * OBS record directory or its `folderName` subfolder. The ffmpeg command is always appended to a .bat
+ * file; ffmpeg itself only runs when 'Auto-output clips' is on. Resolves with a value from CLIP.
+ * Rejects (rather than hanging) if OBS is not connected or not recording, the recording file can't
+ * be found, or ffmpeg fails. With `optional`, a missing folder or recording resolves CLIP.SKIPPED instead.
  */
-exports.saveClip = async (folderName, timecode, tournamentName) => {
+exports.saveClip = async (folderName, timecode, tournamentName, { optional = false } = {}) => {
     await rejectIfObsNotRecording();
 
-    const outputPath = config?.["OBS"]?.["VODs"]?.["Output path"] || path.join(process.cwd(), "vods")
+    const outputPath = config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods")
     const tournamentFolder = tournamentName ? tournamentName.replace(/[^a-z0-9]/gi, "-") : 'default'
     const tournamentDir = path.join(outputPath, tournamentFolder)
     const clipDir = path.join(tournamentDir, "clips", folderName)
 
     const response = await global.obs.call('GetRecordDirectory');
     const recordDirectory = path.join(response.recordDirectory, folderName);
-    const vod = await this.getLatestRecordingFile(recordDirectory);
+    // An optional clip's folder is not created: it only exists if OBS records there
+    const vod = await this.getLatestRecordingFile(recordDirectory, { create: !optional });
+    if (optional && vod === FILENOTFOUND) {
+        logging.debugLog(`No recording in '${recordDirectory}', skipping optional clip`);
+        return this.CLIP.SKIPPED;
+    }
 
-    const clipLength = msToHHmmss(parseInt(config["OBS"]["Clip Length"]) * 1000)
-    const startTimestamp = msToHHmmss(this.timecodeOffset(timecode, -(parseInt(config["OBS"]["Clip Length"]) * 1000)));
+    const clipLength = msToHHmmss(parseInt(config["OBS"]["Output"]["Clip Length"]) * 1000)
+    const startTimestamp = msToHHmmss(this.timecodeOffset(timecode, -(parseInt(config["OBS"]["Output"]["Clip Length"]) * 1000)));
     const endTimestamp = msToHHmmss(timecode);
 
     const command = `ffmpeg -ss ${startTimestamp} -to ${endTimestamp} -i "${path.join(recordDirectory, vod)}" -c copy -avoid_negative_ts make_zero "${timecode}.mp4"\n`; //put -ss before -i to speed up ffmpeg
@@ -102,21 +118,21 @@ exports.saveClip = async (folderName, timecode, tournamentName) => {
     //ensure bat is processed using utf8, repeated codes don't matter
     await fs.appendFile(batFile, "chcp 65001\n", "utf8");
     await fs.appendFile(batFile, command, "utf8");
-    logging.log(`Command to extract clip from vertical VoD saved to ${batFile}`);
+    logging.log(`Command to extract clip saved to ${batFile}`);
 
     if (vod === FILENOTFOUND) {
         logging.log("Unable to find VoD. Command saved with placeholder filename")
         throw new Error(`No recording found in '${recordDirectory}'`);
     }
-    logging.debugLog("Attempting to saveClipFile")
+    if (config["OBS"]["Output"]["Auto-output clips"] !== "true") {
+        logging.debugLog("Auto-output clips disabled, only the .bat command was saved");
+        return this.CLIP.BAT_ONLY;
+    }
     await saveClipFile(path.join(recordDirectory, vod), startTimestamp, clipLength, path.join(clipDir, `${timecode}.mp4`));
+    return this.CLIP.SAVED;
 };
 
 const saveClipFile = (vod, startTimestamp, videoLength, outputPath) => new Promise((resolve, reject) => {
-    if (config["OBS"]["VODs"]["Auto-record"] !== "true") {
-        logging.debugLog(`Auto-record disabled, not saving clip`);
-        resolve();
-    }
     var command = createFfmpeg();
     command
         .input(vod)
@@ -165,9 +181,9 @@ const rejectIfObsNotRecording = async () => {
 
 exports.getRecordingStatus = () => !!global.timecode;
 
-exports.getLatestRecordingFile = (directory) => new Promise((resolve, reject) => {
+exports.getLatestRecordingFile = (directory, { create = true } = {}) => new Promise((resolve, reject) => {
     if (directory) {
-        fs.mkdir(directory, { recursive: true })
+        (create ? fs.mkdir(directory, { recursive: true }) : Promise.resolve())
             .then(() => fs.readdir(directory))
             .then((files) => Promise.all(files.map(async (f) => [
                 f,
@@ -184,6 +200,7 @@ exports.getLatestRecordingFile = (directory) => new Promise((resolve, reject) =>
             })
             .catch((e) => {
                 // Callers treat FILENOTFOUND as "no recording"; never leave the promise hanging or unhandled
+                if (!create && e.code === "ENOENT") return resolve(FILENOTFOUND)
                 logging.error(`Could not search for recordings in '${directory}' - ${e.message}`)
                 resolve(FILENOTFOUND)
             })

@@ -1,5 +1,7 @@
-const { collect } = require("underscore");
 const logging = require("./logging.js");
+
+const GQL_URL = 'https://api.start.gg/gql/alpha';
+const GQL_TIMEOUT = 15000;
 
 exports.submitStartggSet = async (data, startggSwapped) => {
     const setData = constructGQLSet(data, startggSwapped)
@@ -17,8 +19,7 @@ exports.submitStartggSet = async (data, startggSwapped) => {
         .then(() => {
             logging.log(`Submitted set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
         }).catch((e) => {
-            logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-            logging.error(e)
+            logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round} - ${e?.message ?? e}`)
             //due to issues with updating a set that has already been reported, likely not ever needed anyway
             /*
             GQLSubmit("updateBracketSet", data.setId, winnerId, setData)
@@ -30,19 +31,22 @@ exports.submitStartggSet = async (data, startggSwapped) => {
         })
 }
 
-const GQLSubmit = (type, setId, winnerId, gameData) => new Promise((resolve, reject) => {
-    const submitController = new AbortController()
-    const submitTimeout = setTimeout(() => {
-        reject();
-    }, 5000);
-    fetch('https://api.start.gg/gql/alpha', {
-        method: 'POST',
-        headers: {
-            'Authorization': 'Bearer ' + config["start.gg"]["API key"],
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-            query: `
+/**
+ * Send a set-reporting mutation to start.gg.
+ * @returns {Promise}   rejects with an Error saying why: timeout, network error, HTTP status or GraphQL errors
+ */
+const GQLSubmit = async (type, setId, winnerId, gameData) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), GQL_TIMEOUT);
+    try {
+        const res = await fetch(GQL_URL, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + config["start.gg"]["API key"],
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                query: `
 				mutation ${type}($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
 					${type}(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
 						id
@@ -50,29 +54,38 @@ const GQLSubmit = (type, setId, winnerId, gameData) => new Promise((resolve, rej
 					}
 				}
 			`,
-            variables: {
-                "setId": setId,
-                "winnerId": winnerId,
-                "gameData": gameData
-            },
-        }),
-        signal: submitController.signal,
-    })
-        .then((res) => res.json())
-        .then((result) => {
-            clearTimeout(submitTimeout)
-            if (typeof result.errors !== "undefined") {
-                console.error(result.errors)
-                reject(result.errors);
-            } else {
-                resolve();
-            }
-        })
-        .catch((e) => {
-            logging.error(e)
-        })
-
-});
+                variables: {
+                    "setId": setId,
+                    "winnerId": winnerId,
+                    "gameData": gameData
+                },
+            }),
+            signal: controller.signal,
+        });
+        const text = await res.text();
+        let result;
+        try {
+            result = JSON.parse(text);
+        } catch {
+            throw new Error(`start.gg returned HTTP ${res.status} with a response that is not JSON`);
+        }
+        // GraphQL errors can come with a 200 or an error status; they say more than the status does
+        if (result?.errors) {
+            throw new Error(`start.gg returned errors (HTTP ${res.status}): ${JSON.stringify(result.errors)}`);
+        }
+        if (!res.ok) {
+            throw new Error(`start.gg returned HTTP ${res.status} ${res.statusText}`);
+        }
+        return result;
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            throw new Error(`start.gg did not respond within ${GQL_TIMEOUT / 1000}s (the set may still have been reported)`);
+        }
+        throw e;
+    } finally {
+        clearTimeout(timeout);
+    }
+};
 
 function constructGQLSet(data, startggSwapped) {
     let index = 1;
