@@ -194,7 +194,11 @@ exports.gameStart = async (path) => {
     }
 
     await updateData(MELEE, (info) => {
-        this.checkSetStart(info, true);
+        // A sudden death continues a drawn game, so it can't start a new set (at 0-0 it would
+        // otherwise look like one and move the VOD start past the drawn game)
+        if (!slpTools.isSuddenDeath(settings)) {
+            this.checkSetStart(info, true);
+        }
         if (teams.length === 2) {
             teams.forEach(([p1, p2 = {}], index) => {
                 const p1Data = slpTools.getCharacter(p1);
@@ -281,6 +285,13 @@ exports.gameEnd = async ({ game, settings, teams }) => {
         if (!slpTools.hasCPU(settings) || config["Slippi"]["Debug Mode"] === "true") {
             changeScene(config["OBS"]["Scenes"]["Game end scene"])
         }
+        return;
+    }
+
+    // Melee follows a draw with a sudden death, which is scored instead; no scene change,
+    // as Melee goes straight into it without a results screen
+    if (slpTools.isDraw(game)) {
+        logging.log("Draw: every player lost their last stock on the same frame, game not scored. The sudden death decides it.");
         return;
     }
 

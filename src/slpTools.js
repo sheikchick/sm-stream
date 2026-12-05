@@ -37,6 +37,13 @@ exports.isValidGame = (() => {
             return false;
         }
 
+        // A sudden death decides the game that ended in a draw, however short it is or however
+        // little damage is dealt (e.g. a player self-destructs), so it always counts.
+        if(this.isSuddenDeath(settings)) {
+            logging.log("Sudden death game.");
+            return true;
+        }
+
         if(settings.gameInfoBlock.bombRainEnabled) {
             logging.log("No contest: Game is 'Sudden Death'.");
             return false;
@@ -96,6 +103,29 @@ exports.getWinner = (game) => {
             : getDoublesWinner(game);
     }
     return winner;
+};
+
+/**
+ * Whether this game is a sudden death, which Melee starts by itself after a draw.
+ * settings.scene is Melee's minor scene; in VS mode 2 is a normal game and 3 is sudden death.
+ * (gameInfoBlock.bombRainEnabled is not set in a sudden death.)
+ */
+exports.isSuddenDeath = (settings) => settings.scene === 3;
+
+/**
+ * Whether a game ended in a draw: every player is out of stocks at the end, because the last
+ * players left lost their final stock on the same frame. Melee still lists placements for
+ * this, so game.getWinners() names a winner and can't be used to spot it.
+ * @param {SlippiGame} game
+ * @returns {Boolean}
+ */
+exports.isDraw = (game) => {
+    const latestPlayers = game.getLatestFrame()?.players;
+    if (!latestPlayers) {
+        return false;
+    }
+    return game.getSettings().players.every(({playerIndex}) =>
+        latestPlayers[playerIndex]?.post?.stocksRemaining === 0);
 };
 
 exports.hasCPU = (settings) => {
