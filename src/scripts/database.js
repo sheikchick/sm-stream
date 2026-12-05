@@ -1,7 +1,6 @@
 /*
 	Player database API, shared by the Melee page (overlay.js saves a
-	player card, autocomplete.js narrows players to an event) and the
-	Database page (databasepage.js). start.gg requests go through
+	player card) and the Database page (databasepage.js). start.gg requests go through
 	startggQuery() in common.js.
 */
 
@@ -123,21 +122,3 @@ const getEventPlayers = async (eventId, onPage = null) => {
 	}
 	return players
 }
-
-// Only the slugs of a tournament's participants (autocomplete.js)
-const getTournamentPlayersBasic = (tournamentSlug) => startggQuery(`
-		query tournamentData($name: String!) {
-			tournament(slug: $name) {
-				participants(query: { page: 1, perPage: 512 }) {
-					nodes {
-						user {
-							discriminator
-						}
-					}
-				}
-			}
-		}
-	`, { name: tournamentSlug })
-	.then((result) => (result?.data?.tournament?.participants?.nodes || [])
-		.filter((participant) => participant.user)
-		.map((participant) => ({ "slug": participant.user.discriminator })))

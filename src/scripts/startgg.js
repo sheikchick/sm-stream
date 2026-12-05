@@ -53,8 +53,6 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 			})
 			setTournamentImage(image?.url)
 			tournamentName = result.data.tournament.name
-			//set up autocomplete
-			//getDBAutocompleteSlug(tournamentSlug)
 			//add new events
 			$("#events").empty()
 			$("#events").append(new Option("Select...", 0));
@@ -543,60 +541,58 @@ function updateStartggSet(setId, winnerId, gameData) {
 }
 
 /**
- * Find a start.gg set for the currently active players
- * @param {*} fullRoundTextFilter Optional filter for fiding 'Grand Final Reset'
- * @returns 
+ * Find the start.gg set of the players on the scoreboard and load it as the
+ * current set. Asks start.gg for the first player's own sets in the selected
+ * event (one small request, whatever the event's size) and picks the one
+ * every player's slug is in.
+ * @param {string} fullRoundTextFilter only take a set with this round, e.g. "Grand Final Reset"
  */
 function findStartGGSet(fullRoundTextFilter = "") {
+	const button = $("#startgg-find-set")
+	const flash = (state, text) => {
+		button.text(text)
+		flashState(button, state)
+		setTimeout(() => button.text("Find set"), 2000)
+	}
 	eventId = $("#events :selected").val()
-	if (eventId === undefined) {
+	if (!eventId || eventId === "0") {
 		console.log("Empty events - please select an event on start.gg (e.g. Melee Singles)")
-		$("#startgg-find-set").css("background-color", "#f5da62");
-		$("#startgg-find-set").css("border-bottom", "3px solid #f5cf35");
-		$("#startgg-find-set").text("No event");
-		setTimeout(function () {
-			$("#startgg-find-set").css("background-color", "#FFF");
-			$("#startgg-find-set").css("border-bottom", "3px solid #AAA");
-			$("#startgg-find-set").text("Find set");
-		}, 2000);
+		flash("warn", "No event")
 		return
 	}
+	playerSlugs = [$("#p1-slug").val(), $("#p2-slug").val()]
+	if (isDoubles) {
+		playerSlugs.push($("#p1d-slug").val())
+		playerSlugs.push($("#p2d-slug").val())
+	}
+	if (playerSlugs.some((slug) => !slug)) {
+		console.log("Every player needs a start.gg slug to find their set")
+		flash("warn", "No slug")
+		return
+	}
+	flashState(button, "busy", 0)
 	startggQuery(`
-				query EventSets($eventId:ID!){
-					event(id:$eventId){
-						sets( 
-							page: 1,
-							perPage: 500,
-							filters: {
-								hideEmpty: true,
-								state: [1,2,4,5,6,7]
-							} 
-						) {
-							nodes{
-								id
-								fullRoundText
-								stream {
-									enabled
-									id
-									shortName
-									streamName
-									streamSource
-									streamType
+				query PlayerEventSets($slug: String!, $eventId: ID!) {
+					user(slug: $slug) {
+						player {
+							sets(
+								page: 1,
+								perPage: 50,
+								filters: {
+									eventIds: [$eventId],
+									state: [1,2,4,5,6,7]
 								}
-								slots{
-									entrant{
-                                        id
-										participants{
-											prefix
-											gamerTag
-											contactInfo{
-												country
-											}
-											user {
-												discriminator
-												genderPronoun
-												location {
-													country
+							) {
+								nodes {
+									id
+									fullRoundText
+									slots {
+										entrant {
+											id
+											participants {
+												gamerTag
+												user {
+													discriminator
 												}
 											}
 										}
@@ -607,20 +603,19 @@ function findStartGGSet(fullRoundTextFilter = "") {
 					}
 				}
 			`, {
+				slug: `user/${playerSlugs[0]}`,
 				eventId: eventId
 			})
 		.then((result) => {
-			console.log(result)
-			playerSlugs = [$("#p1-slug").val(), $("#p2-slug").val()]
-			if (isDoubles) {
-				playerSlugs.push($("#p1d-slug").val())
-				playerSlugs.push($("#p2d-slug").val())
+			if (result?.errors) {
+				console.error("findStartGGSet:", result.errors[0]?.message)
+				flash("err", "Error")
+				return
 			}
-			let foundSet = result?.data?.event?.sets?.nodes?.find((set) => {
-				if (fullRoundTextFilter) {
-					if (fullRoundTextFilter !== set.fullRoundText) {
-						return false;
-					}
+			//check every slug requested matches the player for a given set
+			let foundSet = result?.data?.user?.player?.sets?.nodes?.find((set) => {
+				if (fullRoundTextFilter && fullRoundTextFilter !== set.fullRoundText) {
+					return false;
 				}
 				return playerSlugs.every((slug) => {
 					return set.slots.some((slot) => {
@@ -630,56 +625,37 @@ function findStartGGSet(fullRoundTextFilter = "") {
 					})
 				})
 			})
-			//check every slug requested matches the player for a given set
 
 			if (foundSet) {
-				console.log("Set found")
-				console.log(foundSet)
+				console.log("Set found", foundSet)
 				//if #p2-slug is in slot[0], mark it as swapped for startgg (no need to check for doubles or other slots as should not be needed)
 				startggSwapped = foundSet.slots[0].entrant.participants.some((participant) => {
-					return playerSlugs[1] === participant.user.discriminator
+					return playerSlugs[1] === participant.user?.discriminator
 				})
 				$("#startgg-p1-entrant").text(foundSet.slots[0].entrant.id)
 				$("#startgg-p2-entrant").text(foundSet.slots[1].entrant.id)
 				$("#startgg-set-id").text(foundSet.id)
 
-				let p1Name = foundSet.slots[0].entrant.participants.length > 1
-					? foundSet.slots[0].entrant.participants[0].gamerTag + " / " + foundSet.slots[0].entrant.participants[1].gamerTag
-					: foundSet.slots[0].entrant.participants[0].gamerTag
-
-				let p2Name = foundSet.slots[1].entrant.participants.length > 1
-					? foundSet.slots[1].entrant.participants[0].gamerTag + " / " + foundSet.slots[1].entrant.participants[1].gamerTag
-					: foundSet.slots[1].entrant.participants[0].gamerTag
-
-				$("#startgg-p1-name").text(p1Name)
-				$("#startgg-p2-name").text(p2Name)
+				const entrantName = (slot) => slot.entrant.participants.map((p) => p.gamerTag).slice(0, 2).join(" / ")
+				$("#startgg-p1-name").text(entrantName(foundSet.slots[0]))
+				$("#startgg-p2-name").text(entrantName(foundSet.slots[1]))
 				$("#startgg-set-round").text(foundSet.fullRoundText)
 				$("#round-change").val(foundSet.fullRoundText)
 
 				$(".no-set").hide()
 				$("#current-set-wrapper-info>.wrapper").show()
 
-				$("#startgg-find-set").css("background-color", "#55F76B");
-				$("#startgg-find-set").css("border-bottom", "3px solid #349641");
-				$("#startgg-find-set").text("Set found");
-				setTimeout(function () {
-					$("#startgg-find-set").css("background-color", "#FFF");
-					$("#startgg-find-set").css("border-bottom", "3px solid #AAA");
-					$("#startgg-find-set").text("Find set");
-				}, 2000);
+				flash("ok", "Set found")
 				// Fix " (L)"
 				fixLosers(foundSet.fullRoundText)
 			} else {
 				console.log("No set found")
-				$("#startgg-find-set").css("background-color", "#F56262");
-				$("#startgg-find-set").css("border-bottom", "3px solid #F53535");
-				$("#startgg-find-set").text("Not found");
-				setTimeout(function () {
-					$("#startgg-find-set").css("background-color", "#FFF");
-					$("#startgg-find-set").css("border-bottom", "3px solid #AAA");
-					$("#startgg-find-set").text("Find set");
-				}, 2000);
+				flash("err", "Not found")
 			}
+		})
+		.catch((error) => {
+			console.error("findStartGGSet:", error)
+			flash("err", "Error")
 		})
 }
 

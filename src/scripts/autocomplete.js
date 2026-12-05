@@ -25,38 +25,6 @@ function getDBAutocomplete() {
     })
 }
 
-function getDBAutocompleteSlug(slug) {
-    $.ajax({
-        type: 'POST',
-        url: "/database.db",
-        data: {
-            players: []
-        },
-        success: function (response) {
-            dbPlayers = response.sort(function compare(a,b) {
-                if(a.name.toLowerCase() < b.name.toLowerCase()) {
-                    return -1;
-                }
-                if(b.name.toLowerCase() < a.name.toLowerCase()) {
-                    return 1;
-                }
-                return 0;
-            })
-            getTournamentPlayersBasic(slug).then((eventPlayers) => {
-                autocompletePlayers = dbPlayers.filter((dbPlayer) => {
-                    return eventPlayers.some((eventPlayer) => {
-                        return dbPlayer.slug == eventPlayer.slug
-                    })
-                })
-            })
-        },
-        error: function (response) {
-            console.log(response)
-        },
-        timeout: 5000
-    })
-}
-
 function autocompleteListneners() {
     $(".autofill").on("click", function(el) {
         let indicator = $(el.target).attr("index")
