@@ -1,100 +1,113 @@
-.footer {
+/*
+	Page navigation, shared by every control panel page.
+	Wide screens: a fixed rail on the left, and the body is padded so the rail
+	never covers content. Narrow screens (phones, OBS docks): a row of icons at
+	the top of the page.
+*/
+
+.app-nav {
+	position: fixed;
+	top: var(--nav-gap);
+	left: var(--nav-gap);
+	z-index: 50;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-
-	position: fixed;
-	left: 16px;
-	top: 16px;
-	max-width: 40px;
 }
 
-.svg-icon {
-	width: 30px;
-	height: 30px;
-	margin-top: 1px;
-	margin-left: -2px;
-	filter: saturate(100%) brightness(0.2);
+body:has(> .app-nav) {
+	padding-left: calc(var(--nav-size) + 2 * var(--nav-gap));
 }
 
 .navlink {
+	position: relative;
 	box-sizing: border-box;
-	width: 40px;
-	height: 39px;
-	padding: 3px 1px 3px 3px;
-	border-radius: 5px;
-	line-height: 20px;
-	-webkit-font-smoothing: antialiased;
-	border: none;
-	border-bottom: 3px solid #AAA;
-	color: #323232;
-	background-color: #fff;
-	font-size: 24px;
 	display: flex;
-	justify-content: center;
 	align-items: center;
+	justify-content: center;
+	width: var(--nav-size);
+	height: var(--nav-size);
+	border-radius: var(--radius);
+	background-color: var(--field-bg);
+	color: var(--field-text);
+	box-shadow: var(--shadow);
+	font-size: 22px;
 	text-decoration: none;
-	transition: background 0.3s ease, border 0.3s ease;
+	transition: background-color var(--ease);
 }
 
 .navlink:visited {
-	color: #323232;
+	color: var(--field-text);
+}
+
+.navlink:hover,
+.navlink:focus-visible {
+	background-color: var(--field-bg-hover);
 	outline: none;
 }
 
-.navlink:hover {
-	outline: none;
-	background-color: rgb(208, 208, 215) !important;
-	border-bottom: 3px solid rgb(170, 170, 170) !important;
-	;
+.navlink:focus-visible {
+	box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
-.navlink:focus {
-	outline: none;
-	background-color: rgb(208, 208, 215) !important;
-	border-bottom: 3px solid rgb(170, 170, 170) !important;
-	;
+.navlink-current,
+.navlink-current:hover,
+.navlink-current:focus-visible {
+	background-color: var(--accent);
+	color: var(--text-on-accent);
 }
 
-.navlink-current {
-	background-color: #5EEBB1;
-	border-color: #25634a;
+.svg-icon {
+	width: 28px;
+	height: 28px;
+	filter: saturate(100%) brightness(0.2);
 }
 
-.navlink-current:hover {
-	outline: none;
-	background-color: #5EEBB1 !important;
-	border-color: #25634a !important;
-}
-
-.navlink-current:focus {
-	outline: none;
-	background-color: #5EEBB1 !important;
-	border-color: #25634a !important;
-}
-
-.navlink-hover {
-	position: fixed;
-	left: 66px;
-	opacity: 0;
-	box-sizing: border-box;
-	height: 24px;
-	padding: 1px 8px 1px 8px;
-	border-radius: 5px;
+.navlink-label {
+	position: absolute;
+	left: calc(100% + 10px);
+	top: 50%;
+	transform: translateY(-50%);
+	padding: 2px 8px;
+	border-radius: var(--radius-sm);
+	background-color: var(--field-bg);
+	color: var(--field-text);
+	font-size: var(--fs-sm);
 	white-space: nowrap;
-	line-height: 20px;
-	-webkit-font-smoothing: antialiased;
-	border: none;
-	color: #323232;
-	background-color: #fff;
-	font-size: 14px;
-	margin-bottom: 3px;
-	transition: opacity 0.3s ease, border 0.3s ease;
-	-webkit-user-select: none;
-	-ms-user-select: none;
+	opacity: 0;
+	pointer-events: none;
 	user-select: none;
+	transition: opacity var(--ease);
 }
 
+.navlink:hover .navlink-label,
+.navlink:focus-visible .navlink-label {
+	opacity: 1;
+}
+
+@media (max-width: 899px) {
+	.app-nav {
+		position: static;
+		flex-direction: row;
+		justify-content: center;
+		flex-wrap: wrap;
+		align-self: stretch;
+	}
+
+	body:has(> .app-nav) {
+		padding-left: var(--space-2);
+		padding-right: var(--space-2);
+	}
+
+	.navlink-label {
+		display: none;
+	}
+}
+
+/*
+	Legacy: the Crews, Database, Tools and Config pages were built on this
+	global helper. Keep it until those pages are redesigned.
+*/
 .row {
 	display: flex;
 	flex-direction: row;

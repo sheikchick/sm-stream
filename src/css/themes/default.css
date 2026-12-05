@@ -1,0 +1,87 @@
+/*
+	Default theme (dark plum).
+
+	Every colour in the redesigned control panel comes from this file, as a
+	semantic token. To add a theme, create another file in this folder that
+	redefines the same tokens under [data-theme="<name>"] and set that
+	attribute on <html>. Components must never use colour literals.
+*/
+
+:root,
+[data-theme="default"] {
+	/* Applied by redesigned pages only (html { color-scheme: var(--color-scheme) }),
+	   because older pages rely on the browser's light default button colours */
+	--color-scheme: dark;
+
+	/* Surfaces, from back to front */
+	--bg: #3b2c3b;
+	--surface: #2e222e;
+	--surface-2: #443344;
+	--surface-3: #574457;
+	--border: rgba(255, 255, 255, 0.08);
+	--shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+	--backdrop: rgba(10, 5, 10, 0.6);
+
+	/* Text */
+	--text: #ffffff;
+	--muted: #c4b3c4;
+	--subtle: #8f7d8f;
+
+	/* Form fields and light buttons */
+	--field-bg: #fafafa;
+	--field-bg-hover: #ececf0;
+	--field-text: #323232;
+	--field-placeholder: #8a8a8a;
+	--field-border: #b9b9b9;
+	--field-disabled: #aaaaaa;
+	--focus-ring: #5eebb1;
+
+	/* Accent: current nav item, pending changes, focus */
+	--accent: #5eebb1;
+	--accent-strong: #25634a;
+	--text-on-accent: #10261d;
+
+	/* Highlight used while hovering a swap button */
+	--highlight: #ffffcc;
+	--highlight-soft: rgba(255, 255, 170, 0.3);
+
+	/* Team / port colours: line colour and dark card background */
+	--team-red: #f56262;
+	--team-red-bg: #442222;
+	--team-blue: #6262f5;
+	--team-blue-bg: #222244;
+	--team-yellow: #e2d23f;
+	--team-yellow-bg: #4d4d1f;
+	--team-green: #62f562;
+	--team-green-bg: #224422;
+	--team-neutral: #8f7d8f;
+	--team-neutral-bg: #443344;
+
+	/* Status feedback (update, clip, start.gg) */
+	--ok: #55f76b;
+	--ok-strong: #349641;
+	--warn: #f7a655;
+	--warn-strong: #965b34;
+	--err: #f56262;
+	--err-strong: #b52f2f;
+	--busy: #9146ff;
+	--busy-strong: #44158a;
+	--text-on-status: #1d1d1d;
+
+	/* The main call to action */
+	--primary: #cbffc7;
+	--primary-hover: #a3ff9c;
+	--primary-strong: #64b55e;
+	--text-on-primary: #1d3a1a;
+
+	/* Live indicator */
+	--live: #ff4d4d;
+
+	/* start.gg */
+	--set-bg: #333366;
+	--set-selected-bg: #663333;
+	--set-state-idle: #68717a;
+	--set-state-active: #ff9900;
+	--set-state-done: #0d8225;
+	--set-state-called: #b1a418;
+}

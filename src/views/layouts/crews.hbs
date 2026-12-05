@@ -3,6 +3,8 @@
 <html>
 
 <head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>sm-stream - Crews</title>
 	<script src="scripts/jquery-3.4.1.min.js"></script>
 	<script src="scripts/gsap.min.js"></script>
@@ -14,6 +16,7 @@
 	<script src="scripts/startgg.js"></script>
 	<script src="scripts/startggutils.js"></script>
 	<script src="scripts/flags.js"></script>
+	<script src="scripts/flagpicker.js"></script>
 
 	<script src="scripts/obs-ws.min.js"></script>
 
@@ -27,8 +30,11 @@
 		var obsPassword = "{{obsPassword}}"
 		var hideSwapAll = {{ hideSwapAll }}
 	</script>
+	<link rel="stylesheet" type="text/css" href="css/tokens.css">
+	<link rel="stylesheet" type="text/css" href="css/themes/default.css">
 	<link rel="stylesheet" type="text/css" href="css/common.css">
 	<link rel="stylesheet" type="text/css" href="css/crews.css">
+	<link rel="stylesheet" type="text/css" href="css/flagpicker.css">
 	<link rel="icon" href="favicon.ico">
 </head>
 
@@ -290,15 +296,15 @@
 		</div>
 		<div id="right-wrapper">
 			<div id="startgg-banner-wrapper">
-				<img id="tournament-image" src="static/img/startgg.png">
+				<img id="tournament-image" alt="" hidden>
 				<div class="column" id="startgg-input-wrapper">
 					<div class="row">
 						<input type="text" id="tournament-slug" class="startgg tournament input"
 							placeholder="startgg slug">
 						<button type="button" id="load-sets" class="startgg bottom button submit"
-							onclick="getStreamQueues()" title="Get stream queue"><i class="fa-solid fa-tv"></i></button>
+							onclick="getStreamQueues(this)" title="Get stream queue"><i class="fa-solid fa-tv"></i></button>
 						<button type="button" id="load-sets" class="startgg bottom button submit"
-							onclick="getTournamentEvents()" title="Get tournament sets"><img type="icon"
+							onclick="getTournamentEvents('', this)" title="Get tournament sets"><img type="icon"
 								id="bracket-icon" src="static/img/bracket.svg"></button>
 					</div>
 					<div class="row">

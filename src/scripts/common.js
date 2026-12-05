@@ -91,3 +91,22 @@ function getStageShort(stage) {
 			return "VS"
 	}
 }
+/**
+ * Show a temporary status on an element (button feedback) by setting
+ * data-state, which the stylesheet colours. Clears itself after `ms`.
+ * @param {jQuery|string} el element or selector
+ * @param {"ok"|"err"|"warn"|"busy"|""} state
+ * @param {number} [ms] 0 keeps the state until the next call
+ */
+function flashState(el, state, ms = 2000) {
+	const $el = $(el)
+	clearTimeout($el.data("flashTimer"))
+	if (state) {
+		$el.attr("data-state", state)
+	} else {
+		$el.removeAttr("data-state")
+	}
+	if (state && ms > 0) {
+		$el.data("flashTimer", setTimeout(() => $el.removeAttr("data-state"), ms))
+	}
+}

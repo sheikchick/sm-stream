@@ -1,132 +1,119 @@
-<div id="right-wrapper">
-	<div id="startgg-banner-wrapper">
-		<img id="tournament-image" src="static/img/startgg.png">
-		<div class="column" id="startgg-input-wrapper">
-			<div class="row">
-				<input type="text" id="tournament-slug" class="startgg tournament input" placeholder="startgg slug">
-				<button type="button" id="load-sets" class="startgg bottom button submit" onclick="getStreamQueues()"
+<aside id="right-wrapper" class="panel startgg-panel" aria-labelledby="startgg-title">
+	<header class="panel__head">
+		<h2 class="panel__title" id="startgg-title"><span class="panel__icon panel__icon--startgg" aria-hidden="true"></span>start.gg</h2>
+	</header>
+	<div class="panel__body">
+		<div id="startgg-banner-wrapper" class="startgg-head">
+			<div class="startgg-head__slug">
+				<input type="text" id="tournament-slug" class="startgg tournament input" placeholder="start.gg slug"
+					aria-label="start.gg tournament slug">
+				<button type="button" id="load-sets" class="btn btn--icon" onclick="getStreamQueues(this)"
 					title="Get stream queue"><i class="fa-solid fa-tv"></i></button>
-				<button type="button" id="load-sets" class="startgg bottom button submit"
-					onclick="getTournamentEvents()" title="Get tournament sets"><img type="icon" id="bracket-icon"
-						src="static/img/bracket.svg"></button>
+				<button type="button" id="load-bracket" class="btn btn--icon" onclick="getTournamentEvents('', this)"
+					title="Get tournament sets"><img id="bracket-icon" src="static/img/bracket.svg" alt=""></button>
 			</div>
-			<div class="row">
-				<select class="startgg input c" id="streams" onchange="getStreamQueue()"></select>
-				<select class="startgg input c" id="events" onchange="getEventPhases()"></select>
-				<select class="startgg input c" id="phases" onchange="showGetSets()"></select>
-			</div>
-			<button type="button" id="get-sets" class="startgg bottom button"
-				onclick="getSets('[1,2,4,5,6,7]', true, false)">Get sets</button>
-		</div>
-	</div>
-	<div id="pages">
-		<button id="page-left" class="page-button" onclick="showSets(false)"><i
-				class="fa-solid fa-arrow-left"></i></button>
-		<button id="page-right" class="page-button" onclick="showSets(true)"><i
-				class="fa-solid fa-arrow-right"></i></button>
-	</div>
-	<div id="sets">
-		<div id="set1" class="set">
-			<div class="set wrapper names">
-				<label id="set1-name1" class="startgg name left"></label>
-				<label id="set1-vs" class="startgg name vs">vs</label>
-				<label id="set1-name2" class="startgg name right"></label>
-			</div>
-			<div class="set wrapper right">
-				<label id="set1-round" class="startgg round"></label>
-				<div class="column">
-					<button id="set1-button" class="startgg button load" onclick="loadSet(1)">Load</button>
+			<!-- Image and selectors appear once a tournament is loaded (startgg.js) -->
+			<div id="startgg-input-wrapper" class="startgg-head__event">
+				<img id="tournament-image" alt="" hidden>
+				<div class="startgg-controls">
+					<select class="startgg input c" id="streams" onchange="getStreamQueue()" aria-label="Stream"></select>
+					<select class="startgg input c" id="events" onchange="getEventPhases()" aria-label="Event"></select>
+					<select class="startgg input c" id="phases" onchange="showGetSets()" aria-label="Phase"></select>
+					<button type="button" id="get-sets" class="btn btn--sm" onclick="getSets('[1,2,4,5,6,7]', true, false)">Get
+						sets</button>
 				</div>
 			</div>
+		</div>
 
-		</div>
-		<div id="set2" class="set">
-			<div class="set wrapper names">
-				<label id="set2-name1" class="startgg name left"></label>
-				<label id="set2-vs" class="startgg name vs">vs</label>
-				<label id="set2-name2" class="startgg name right"></label>
+		<div id="sets" class="set-list">
+			<div id="set1" class="set">
+				<div class="set__names">
+					<label id="set1-name1" class="startgg name"></label>
+					<label id="set1-vs" class="startgg vs">vs</label>
+					<label id="set1-name2" class="startgg name"></label>
+				</div>
+				<label id="set1-round" class="startgg round"></label>
+				<button type="button" id="set1-button" class="btn btn--sm load" onclick="loadSet(1)">Load</button>
 			</div>
-			<div class="set wrapper right">
+			<div id="set2" class="set">
+				<div class="set__names">
+					<label id="set2-name1" class="startgg name"></label>
+					<label id="set2-vs" class="startgg vs">vs</label>
+					<label id="set2-name2" class="startgg name"></label>
+				</div>
 				<label id="set2-round" class="startgg round"></label>
-				<div class="column">
-					<button id="set2-button" class="startgg button load" onclick="loadSet(2)">Load</button>
+				<button type="button" id="set2-button" class="btn btn--sm load" onclick="loadSet(2)">Load</button>
+			</div>
+			<div id="set3" class="set">
+				<div class="set__names">
+					<label id="set3-name1" class="startgg name"></label>
+					<label id="set3-vs" class="startgg vs">vs</label>
+					<label id="set3-name2" class="startgg name"></label>
 				</div>
-			</div>
-		</div>
-		<div id="set3" class="set">
-			<div class="set wrapper names">
-				<label id="set3-name1" class="startgg name left"></label>
-				<label id="set3-vs" class="startgg name vs">vs</label>
-				<label id="set3-name2" class="startgg name right"></label>
-			</div>
-			<div class="set wrapper right">
 				<label id="set3-round" class="startgg round"></label>
-				<div class="column">
-					<button id="set3-button" class="startgg button load" onclick="loadSet(3)">Load</button>
+				<button type="button" id="set3-button" class="btn btn--sm load" onclick="loadSet(3)">Load</button>
+			</div>
+			<div id="set4" class="set">
+				<div class="set__names">
+					<label id="set4-name1" class="startgg name"></label>
+					<label id="set4-vs" class="startgg vs">vs</label>
+					<label id="set4-name2" class="startgg name"></label>
 				</div>
-			</div>
-		</div>
-		<div id="set4" class="set">
-			<div class="set wrapper names">
-				<label id="set4-name1" class="startgg name left"></label>
-				<label id="set4-vs" class="startgg name vs">vs</label>
-				<label id="set4-name2" class="startgg name right"></label>
-			</div>
-			<div class="set wrapper right">
 				<label id="set4-round" class="startgg round"></label>
-				<div class="column">
-					<button id="set4-button" class="startgg button load" onclick="loadSet(4)">Load</button>
+				<button type="button" id="set4-button" class="btn btn--sm load" onclick="loadSet(4)">Load</button>
+			</div>
+			<div id="set5" class="set">
+				<div class="set__names">
+					<label id="set5-name1" class="startgg name"></label>
+					<label id="set5-vs" class="startgg vs">vs</label>
+					<label id="set5-name2" class="startgg name"></label>
 				</div>
-			</div>
-		</div>
-		<div id="set5" class="set">
-			<div class="set wrapper names">
-				<label id="set5-name1" class="startgg name left"></label>
-				<label id="set5-vs" class="startgg name vs">vs</label>
-				<label id="set5-name2" class="startgg name right"></label>
-			</div>
-			<div class="set wrapper right">
 				<label id="set5-round" class="startgg round"></label>
-				<div class="column">
-					<button id="set5-button" class="startgg button load" onclick="loadSet(5)">Load</button>
-				</div>
+				<button type="button" id="set5-button" class="btn btn--sm load" onclick="loadSet(5)">Load</button>
 			</div>
 		</div>
-	</div>
-	<div id="startgg-info-wrapper">
-		<div class="set-wrapper">
-			<div id="current-set-wrapper-status" class="current-set wrapper status" style="display: none;">
-				<label id="startgg-status" class="startgg name status">Not started</label>
-			</div>
-			<label>Current start.gg set</label>
-			<div id="current-set">
-				<div class="startgg-set-data" style="display: none;">
-					<label id="startgg-set-id"></label>
-					<label id="startgg-p1-entrant"></label>
-					<label id="startgg-p2-entrant"></label>
+		<div id="pages" class="pager">
+			<button type="button" id="page-left" class="btn btn--sm btn--ghost page-button" onclick="showSets(false)"
+				title="Previous sets"><i class="fa-solid fa-arrow-left"></i></button>
+			<button type="button" id="page-right" class="btn btn--sm btn--ghost page-button" onclick="showSets(true)"
+				title="More sets"><i class="fa-solid fa-arrow-right"></i></button>
+		</div>
+
+		<div id="startgg-info-wrapper" class="current-set-area">
+			<div class="set-wrapper current-set-card">
+				<div class="current-set-card__head">
+					<span class="current-set-card__title">Current start.gg set</span>
+					<span id="current-set-wrapper-status" class="current-set wrapper status" style="display: none;">
+						<label id="startgg-status" class="startgg name status">Not started</label>
+					</span>
 				</div>
-				<div id="current-set-wrapper-info" class="current-set wrapper info">
-					<label class="no-set">No start.gg set selected</label>
-					<div class="current-set wrapper names" style="display: none;">
-						<label id="startgg-p1-name" class="startgg name left"></label>
-						<label class="startgg name vs">vs</label>
-						<label id="startgg-p2-name" class="startgg name right"></label>
+				<div id="current-set">
+					<div class="startgg-set-data" style="display: none;">
+						<label id="startgg-set-id"></label>
+						<label id="startgg-p1-entrant"></label>
+						<label id="startgg-p2-entrant"></label>
 					</div>
-				</div>
-				<div class="current-set wrapper right">
+					<div id="current-set-wrapper-info" class="current-set-info">
+						<span class="no-set">No start.gg set selected</span>
+						<div class="current-set wrapper names" style="display: none;">
+							<label id="startgg-p1-name" class="startgg name"></label>
+							<label class="startgg vs">vs</label>
+							<label id="startgg-p2-name" class="startgg name"></label>
+						</div>
+					</div>
 					<label id="startgg-set-round" class="startgg round"></label>
-					<div id="current-set-buttons" class="column">
-						<button id="startgg-clear-set" class="startgg" onclick="clearStartGGSet()"
+					<div id="current-set-buttons" class="current-set-buttons">
+						<button type="button" id="startgg-clear-set" class="btn btn--sm" onclick="clearStartGGSet()"
 							title="Clear start.gg set">Clear set</button>
-						<button id="startgg-find-set" class="startgg" onclick="findStartGGSet()"
+						<button type="button" id="startgg-find-set" class="btn btn--sm" onclick="findStartGGSet()"
 							title="Find start.gg set for current players">Find set</button>
 					</div>
 				</div>
 			</div>
-		</div>
-		<div id="startgg-config" style="display: none;">
-			<img type="icon" id="livestream-icon" class="icon" src="static/img/livestream.svg">
-			<select id="startgg-streams" style="display: none;"></select>
+			<div id="startgg-config" style="display: none;">
+				<img id="livestream-icon" class="icon" src="static/img/livestream.svg" alt="">
+				<select id="startgg-streams" style="display: none;"></select>
+			</div>
 		</div>
 	</div>
-</div>
+</aside>

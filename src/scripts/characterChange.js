@@ -7,22 +7,20 @@ function swapCharacter(id, index = 0) {
 	for (i = 0; i <= 5; i++) {
 		$(`#colour${i + 1}`).attr('src', `static/img/melee/stock_icons/empty.png`)
 	}
-	$("#characterSelect").show()
-	$("#main").css("opacity", "0.25")
+	$("body").addClass("picker-open")
 }
 
 
 $("body").on("click", function (el) {
-	if (!el.target.id.includes('character-change') && el.target.className !== "css-character") {
+	if (!el.target.id.includes('character-change') && !$(el.target).hasClass("css-character")) {
 		shown = false;
-		$("#characterSelect").hide()
-		$("#main").css("opacity", "1")
+		$("body").removeClass("picker-open")
 	}
 });
 
 $(".css-character").on("click", function (el) {
-	$(".css-character").css("background-color", "transparent")
-	$(el.target).css("background-color", "rgba(255,255,255,0.5)")
+	$(".css-character").removeClass("is-selected")
+	$(el.target).addClass("is-selected")
 	$.ajax({
 		type: 'GET',
 		url: "/character/" + el.target.id,

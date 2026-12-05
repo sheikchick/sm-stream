@@ -2,18 +2,13 @@ const GAME = "melee"
 
 function update() {
 	const updateController = new AbortController()
-	const showUpdateError = () => {
-		$(".update").css("background-color", "#F56262");
-		$(".update").css("border-bottom", "3px solid #F53535");
-		$(".update").text("Error ");
-		$(".update").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-		setTimeout(function () {
-			$(".update").css("background-color", "#CBFFC7");
-			$(".update").css("border-bottom", "3px solid #64B55E");
-			$(".update").text("Update ");
-			$(".update").append('<i class="fa fa-sync"></i>')
-		}, 2000);
+	// Show "Updated" / "Error" for 2s, then the pending-changes label again
+	const showUpdateResult = (state, text) => {
+		flashState(".update", state, 2000)
+		$(".update .update__label").text(text)
+		setTimeout(renderUpdateButton, 2050)
 	}
+	const showUpdateError = () => showUpdateResult("err", "Error")
 	const updateTimeout = setTimeout(() => {
 		updateController.abort()
 		showUpdateError()
@@ -115,16 +110,7 @@ function update() {
 			throw new Error(`Update failed: HTTP ${response.status}`)
 		}
 		clearTimeout(updateTimeout)
-		$(".update").css("background-color", "#55F76B");
-		$(".update").css("border-bottom", "3px solid #349641");
-		$(".update").text("Updated ");
-		$(".update").append('<i class="fa-solid fa-thumbs-up"></i>')
-		setTimeout(function () {
-			$(".update").css("background-color", "#CBFFC7");
-			$(".update").css("border-bottom", "3px solid #64B55E");
-			$(".update").text("Update ");
-			$(".update").append('<i class="fa fa-sync"></i>')
-		}, 2000);
+		showUpdateResult("ok", "Updated")
 	}).catch((e) => {
 		if (updateController.signal.aborted) {
 			return // the timeout already showed the error
@@ -137,7 +123,7 @@ function update() {
 
 
 function loadInitialChanges() {
-	$("#tournament-slug").text(localStorage.getItem("startggSlug"))
+	$("#tournament-slug").val(localStorage.getItem("startggSlug") || "")
 	$.ajax({
 		type: 'GET',
 		url: "/melee.json",
@@ -179,32 +165,33 @@ function loadChanges() {
 		success: function (response) {
 			let scoreChanged = false;
 
+			infoRaw = response;
 			info = fixInfo(response);
 			//load team1 data
-			$("#p1-name-actual").attr("value", info.team1.players[0].name)
+			$("#p1-name-actual").text(info.team1.players[0].name)
 			loadCharActual("p1", info.team1.players[0].character, info.team1.players[0].colour)
 			if (info.team1.players.length >= 2) {
-				$("#p1d-name-actual").attr("value", info.team1.players[1].name)
+				$("#p1d-name-actual").text(info.team1.players[1].name)
 				loadCharActual("p1d", info.team1.players[1].character, info.team1.players[1].colour)
 			}
 
-			if (document.getElementById("p1-score-actual").value != info.team1.score) {
+			if ($("#p1-score-actual").attr("data-score") != info.team1.score) {
 				scoreChanged = true
-				document.getElementById("p1-score-actual").value = info.team1.score
+				setLiveScore(1, info.team1.score)
 				document.getElementById("p1-score-change").value = info.team1.score
 			}
 
 			//load team2 data
-			$("#p2-name-actual").attr("value", info.team2.players[0].name)
+			$("#p2-name-actual").text(info.team2.players[0].name)
 			loadCharActual("p2", info.team2.players[0].character, response.team2.players[0].colour)
 			if (info.team2.players.length >= 2) {
-				$("#p2d-name-actual").attr("value", info.team2.players[1].name)
+				$("#p2d-name-actual").text(info.team2.players[1].name)
 				loadCharActual("p2d", info.team2.players[1].character, response.team2.players[1].colour)
 			}
 
-			if (document.getElementById("p2-score-actual").value != info.team2.score) {
+			if ($("#p2-score-actual").attr("data-score") != info.team2.score) {
 				scoreChanged = true
-				document.getElementById("p2-score-actual").value = info.team2.score
+				setLiveScore(2, info.team2.score)
 				document.getElementById("p2-score-change").value = info.team2.score
 			}
 
@@ -216,8 +203,8 @@ function loadChanges() {
 			$("#caster2-pronouns").attr("value", info.casters[1].pronouns)
 
 			//load
-			$("#round-actual").attr("value", info.round)
-			$("#best-of-actual").attr("value", "Bo" + info.bestOf)
+			$("#round-actual").text(info.round)
+			$("#best-of-actual").text("Bo" + info.bestOf)
 
 			//Handle Grand Finals Reset with start.gg after 10 seconds
 			//Runs every second, need to add an end clause
@@ -231,14 +218,17 @@ function loadChanges() {
 						findStartGGSet("Grand Final Reset")
 						setTimeout(() => {
 							fixLosers("Grand Final Reset")
-							document.getElementById("p1-score-actual").value = 0
+							setLiveScore(1, 0)
 							document.getElementById("p1-score-change").value = 0
-							document.getElementById("p2-score-actual").value = 0
+							setLiveScore(2, 0)
 							document.getElementById("p2-score-change").value = 0
 						}, 2000)
 					}, 10000)
 				}
 			}
+
+			updateLiveSummary()
+			markPendingChanges()
 		},
 		error: function (response) {
 			console.log(response)
@@ -261,6 +251,15 @@ function loadChanges() {
 		getRecordStatus();
 	}
 	setTimeout(loadChanges, 1000)
+}
+
+/**
+ * Set a score in the on-stream strip
+ * @param {1|2} team
+ * @param {number} score
+ */
+function setLiveScore(team, score) {
+	$(`#p${team}-score-actual`).attr("data-score", score).text(score)
 }
 
 function fixLosers(fullRoundText) {

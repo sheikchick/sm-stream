@@ -3,7 +3,9 @@
  */
 
 /* GET EVENTS IN TOURNAMENT (Melee Singles, Melee Doubles, ...) */
-const getTournamentEvents = (tournamentSlug = "") => new Promise((resolve, reject) => {
+// button: the load button that was clicked, flashed red if the load fails.
+// Resolves true when the tournament was found, false otherwise.
+const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise((resolve, reject) => {
 	if (!tournamentSlug)
 		tournamentSlug = extractSlug($("#tournament-slug").val())
 	eventId = ""
@@ -49,7 +51,10 @@ const getTournamentEvents = (tournamentSlug = "") => new Promise((resolve, rejec
 			$("#phases").hide()
 			$("#phase-groups").hide()
 			$("#get-sets").hide()
-			if (result["data"]["tournament"] == null) {
+			if (result?.data?.tournament == null) {
+				setTournamentImage(null)
+				flashState(button, "err")
+				resolve(false)
 				return
 			}
 			//proceed
@@ -57,7 +62,7 @@ const getTournamentEvents = (tournamentSlug = "") => new Promise((resolve, rejec
 			image = result.data.tournament.images.find((el) => {
 				return el.type === "profile";
 			})
-			$("#tournament-image").attr("src", image?.url || "static/img/startgg.png")
+			setTournamentImage(image?.url)
 			tournamentName = result.data.tournament.name
 			//set up autocomplete
 			//getDBAutocompleteSlug(tournamentSlug)
@@ -77,7 +82,12 @@ const getTournamentEvents = (tournamentSlug = "") => new Promise((resolve, rejec
 				$("#startgg-streams").append(livestreamOption);
 			}
 			$("#startgg-streams").show()
-			resolve()
+			resolve(true)
+		})
+		.catch((error) => {
+			console.error("getTournamentEvents:", error)
+			flashState(button, "err")
+			resolve(false)
 		});
 })
 
@@ -205,7 +215,9 @@ const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 })
 
 /* GET AND LOAD SETS FROM THE STREAMQUEUE */
-function getStreamQueues() {
+// button: the load button that was clicked. Flashes red if the tournament
+// can't be loaded, orange if it has no stream queue.
+function getStreamQueues(button = null) {
 	tournamentSlug = extractSlug($("#tournament-slug").val())
 	fetch('https://api.start.gg/gql/alpha', {
 		method: 'POST',
@@ -245,14 +257,21 @@ function getStreamQueues() {
 			$("#phase-groups").hide()
 			$("#get-sets").hide()
 			$("#streams").empty()
+			if (result?.data?.tournament == null) {
+				setTournamentImage(null)
+				flashState(button, "err")
+				return
+			}
 			//set image
 			image = result.data.tournament.images.find((el) => {
 				return el.type === "profile";
 			})
-			$("#tournament-image").attr("src", image?.url || "static/img/startgg.png")
+			setTournamentImage(image?.url)
 			tournamentName = result.data.tournament.name
-			streamQueue = result.data.tournament.streamQueue
-			if (streamQueue.length === 1) {
+			streamQueue = result.data.tournament.streamQueue || []
+			if (streamQueue.length === 0) {
+				flashState(button, "warn")
+			} else if (streamQueue.length === 1) {
 				getStreamQueue(tournamentSlug, streamQueue[0].stream.streamName)
 			} else {
 				$("#streams").append(new Option("Select...", 0));
@@ -263,6 +282,10 @@ function getStreamQueues() {
 					$("#streams").show()
 				}
 			}
+		})
+		.catch((error) => {
+			console.error("getStreamQueues:", error)
+			flashState(button, "err")
 		});
 }
 
@@ -961,4 +984,9 @@ function getCountryInformation() {
 				$("#country-info").append(`${amount} - ${country}<br>`)
 			}
 		});
+}
+
+// Shows the tournament's profile image, or hides the image when it has none
+function setTournamentImage(url) {
+	$("#tournament-image").attr("src", url || "").prop("hidden", !url)
 }
