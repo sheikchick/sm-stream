@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>sm-stream - Log in</title>
+	<!-- Styles are inline: nothing but this page is served before logging in -->
+	<style>
+		body {
+			margin: 0;
+			min-height: 100vh;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			background-color: #443344;
+			color: white;
+			font-family: 'Gilroy', 'Segoe UI', sans-serif;
+		}
+		.box {
+			background-color: #332233;
+			padding: 2em;
+			border-radius: 8px;
+			width: min(20em, 85vw);
+		}
+		h1 { margin: 0 0 1em; font-size: 1.4em; }
+		input, button {
+			box-sizing: border-box;
+			width: 100%;
+			padding: 0.7em;
+			font-size: 1em;
+			border-radius: 4px;
+			border: none;
+			border-bottom: 3px solid #AAA;
+		}
+		input { margin-bottom: 1em; background: #fafafa; color: #323232; }
+		button { background: #FFF; color: #323232; cursor: pointer; }
+		button:hover { background: #55F76B; border-bottom-color: #349641; }
+		.message { margin: 0 0 1em; color: #F56262; }
+	</style>
+</head>
+<body>
+	<div class="box">
+		<h1>sm-stream</h1>
+		{{#if message}}<p class="message">{{message}}</p>{{/if}}
+		{{#unless disabled}}
+		<form method="post" action="/login">
+			<input type="hidden" name="next" value="{{next}}">
+			<input type="password" name="password" placeholder="Remote password" autocomplete="current-password" autofocus required>
+			<button type="submit">Log in</button>
+		</form>
+		{{/unless}}
+	</div>
+</body>
+</html>

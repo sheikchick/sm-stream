@@ -9,11 +9,27 @@ const FORMAT = "utf8";
 // Keys moved into OBS.Output (older configs had OBS.VODs, with 'Auto-record', and OBS['Clip Length'])
 const MOVED_TO_OUTPUT = ["VODs", "Clip Length", "Auto-output clips"];
 
+/** Insert `key: value` after `afterKey` (or at the end) if `key` is missing; the settings page keeps key order */
+const insertAfter = (obj, afterKey, key, value) => {
+    if (key in obj) return obj;
+    const entries = Object.entries(obj);
+    const i = entries.findIndex(([k]) => k === afterKey);
+    entries.splice(i < 0 ? entries.length : i + 1, 0, [key, value]);
+    return Object.fromEntries(entries);
+};
+
 /** Bring an older config.json up to date. Returns true if anything changed. */
 const migrate = (config) => {
+    const before = JSON.stringify(config);
+    // Empty means remote access is off (see auth.js)
+    if (config?.["Web"]) config["Web"] = insertAfter(config["Web"], "Port", "Remote password", "");
+    migrateOutput(config);
+    return JSON.stringify(config) !== before;
+};
+
+const migrateOutput = (config) => {
     const obs = config?.["OBS"];
-    if (!obs) return false;
-    const before = JSON.stringify(obs);
+    if (!obs) return;
     const current = obs["Output"] ?? {};
     const vods = obs["VODs"] ?? {};
     // The settings page shows keys in object order, so build them in the order they should appear
@@ -35,7 +51,6 @@ const migrate = (config) => {
     }
     if (!entries.some(([k]) => k === "Output")) entries.push(["Output", output]);
     config["OBS"] = Object.fromEntries(entries);
-    return JSON.stringify(config["OBS"]) !== before;
 };
 
 exports.read = (onConfigRead) => fs.readFile(configPath)
