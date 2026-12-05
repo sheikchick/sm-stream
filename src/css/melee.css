@@ -10,206 +10,17 @@
 	Compact (< 560px): team cards stack their parts.
 */
 
-/* ---------- Base ---------- */
-
-*,
-*::before,
-*::after {
-	box-sizing: border-box;
-}
-
-html {
-	color-scheme: var(--color-scheme);
-	font-family: var(--font);
-	font-weight: 400;
-	-webkit-text-size-adjust: 100%;
-}
-
-body {
-	margin: 0;
-	min-height: 100vh;
-	padding: var(--space-4) var(--space-4) 0;
-	background-color: var(--bg);
-	color: var(--text);
-}
-
-[hidden] {
-	display: none !important;
-}
-
-img {
-	max-width: 100%;
-}
+/* Shared base, controls, panels, fields and update bar are in base.css */
 
 .stock-icon {
 	image-rendering: pixelated;
 }
 
-/* ---------- Controls ---------- */
-
-button,
-input,
-select {
-	font: inherit;
-	color: inherit;
-}
-
-.btn {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	gap: var(--space-2);
-	min-height: var(--control);
-	padding: 0 var(--space-3);
-	border: 0;
-	border-radius: var(--radius);
-	background-color: var(--field-bg);
-	color: var(--field-text);
-	box-shadow: inset 0 -2px 0 var(--field-border);
-	font-weight: 600;
-	letter-spacing: 0.02em;
-	white-space: nowrap;
-	cursor: pointer;
-	transition: background-color var(--ease), box-shadow var(--ease), opacity var(--ease);
-}
-
-.btn:hover {
-	background-color: var(--field-bg-hover);
-}
-
-.btn:focus-visible,
 .tab:focus-visible,
 .stepper__btn:focus-visible,
 .live-strip__head:focus-visible {
 	outline: 2px solid var(--focus-ring);
 	outline-offset: 2px;
-}
-
-.btn:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-
-.btn--sm {
-	min-height: var(--control-sm);
-	padding: 0 var(--space-2);
-	font-size: var(--fs-sm);
-}
-
-.btn--icon {
-	width: var(--control);
-	padding: 0;
-	flex: none;
-}
-
-.btn--icon.btn--sm {
-	width: var(--control-sm);
-}
-
-.btn--ghost {
-	background-color: var(--surface-2);
-	color: var(--text);
-	box-shadow: none;
-}
-
-.btn--ghost:hover {
-	background-color: var(--surface-3);
-}
-
-/* Temporary feedback, set by flashState() in common.js */
-.btn[data-state="ok"] {
-	background-color: var(--ok);
-	color: var(--text-on-status);
-	box-shadow: inset 0 -2px 0 var(--ok-strong);
-}
-
-.btn[data-state="err"] {
-	background-color: var(--err);
-	color: var(--text-on-status);
-	box-shadow: inset 0 -2px 0 var(--err-strong);
-}
-
-.btn[data-state="warn"] {
-	background-color: var(--warn);
-	color: var(--text-on-status);
-	box-shadow: inset 0 -2px 0 var(--warn-strong);
-}
-
-.btn[data-state="busy"] {
-	background-color: var(--busy);
-	color: var(--text);
-	box-shadow: inset 0 -2px 0 var(--busy-strong);
-}
-
-input[type="text"],
-input[type="number"],
-select {
-	appearance: none;
-	-webkit-appearance: none;
-	width: 100%;
-	min-width: 0;
-	min-height: var(--control);
-	padding: 0 var(--space-3);
-	border: 0;
-	border-radius: var(--radius);
-	background-color: var(--field-bg);
-	color: var(--field-text);
-	box-shadow: inset 0 -2px 0 var(--field-border);
-	transition: background-color var(--ease), box-shadow var(--ease);
-}
-
-input::placeholder {
-	color: var(--field-placeholder);
-}
-
-input:focus-visible,
-select:focus-visible {
-	outline: 2px solid var(--focus-ring);
-	outline-offset: 1px;
-}
-
-input:disabled,
-select:disabled {
-	opacity: 0.5;
-}
-
-select {
-	padding-right: 28px;
-	cursor: pointer;
-	/* Chevron drawn with gradients so it follows the theme */
-	background-image:
-		linear-gradient(45deg, transparent 50%, var(--field-text) 50%),
-		linear-gradient(135deg, var(--field-text) 50%, transparent 50%);
-	background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
-	background-size: 5px 5px;
-	background-repeat: no-repeat;
-}
-
-option {
-	background-color: var(--field-bg);
-	color: var(--field-text);
-}
-
-option:disabled {
-	font-style: italic;
-	text-align: center;
-}
-
-input[type="number"] {
-	-moz-appearance: textfield;
-}
-
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-	-webkit-appearance: none;
-	margin: 0;
-}
-
-/* Edits not yet sent to the stream (markPendingChanges in overlay.js) */
-input.is-dirty,
-select.is-dirty,
-.btn.is-dirty {
-	box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 .csp.is-dirty,
@@ -219,13 +30,6 @@ select.is-dirty,
 }
 
 /* ---------- Page layout ---------- */
-
-.page {
-	container: page / inline-size;
-	width: 100%;
-	max-width: 1320px;
-	margin: 0 auto;
-}
 
 #main {
 	display: grid;
@@ -257,69 +61,6 @@ select.is-dirty,
 
 #right-wrapper {
 	grid-area: right;
-}
-
-/* ---------- Panels ---------- */
-
-.panel {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	border: 1px solid var(--border);
-	border-radius: var(--radius-lg);
-	background-color: var(--surface);
-	box-shadow: var(--shadow);
-}
-
-.panel__head {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
-	border-bottom: 1px solid var(--border);
-}
-
-.panel__title {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	margin: 0;
-	color: var(--muted);
-	font-size: var(--fs-sm);
-	font-weight: 700;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
-}
-
-/* start.gg logo, tinted like the Font Awesome header icons */
-.panel__icon {
-	flex: none;
-	width: 1em;
-	height: 1em;
-	background-color: currentColor;
-	-webkit-mask: var(--icon-url) center / contain no-repeat;
-	mask: var(--icon-url) center / contain no-repeat;
-}
-
-.panel__icon--startgg {
-	--icon-url: url("../static/img/startgg.svg");
-}
-
-/* A dot in the heading of any section with unsent edits */
-.panel:has(.is-dirty) .panel__title::after {
-	content: "";
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background-color: var(--accent);
-}
-
-.panel__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	padding: var(--space-3);
-	min-width: 0;
 }
 
 /* ---------- Team colours ---------- */
@@ -915,29 +656,6 @@ input.name {
 
 /* ---------- Match, commentary, stream ---------- */
 
-.form-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-	gap: var(--space-3);
-}
-
-.field {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-	min-width: 0;
-}
-
-.field--wide {
-	grid-column: span 2;
-}
-
-.field__label {
-	color: var(--muted);
-	font-size: var(--fs-xs);
-	font-weight: 600;
-}
-
 .toggle-doubles {
 	width: 100%;
 }
@@ -982,33 +700,6 @@ input.name {
 
 #scenes {
 	flex: 1;
-}
-
-/* ---------- Update bar ---------- */
-
-.action-bar {
-	position: sticky;
-	bottom: 0;
-	z-index: 10;
-	padding: var(--space-2) 0 var(--space-3);
-	background-image: linear-gradient(to top, var(--bg) 65%, transparent);
-}
-
-.btn.update {
-	width: 100%;
-	min-height: 48px;
-	background-color: var(--primary);
-	color: var(--text-on-primary);
-	box-shadow: inset 0 -3px 0 var(--primary-strong);
-	font-size: var(--fs-md);
-}
-
-.btn.update:hover {
-	background-color: var(--primary-hover);
-}
-
-.action-bar[data-dirty] .btn.update:not([data-state]) {
-	box-shadow: inset 0 -3px 0 var(--primary-strong), 0 0 0 2px var(--accent);
 }
 
 /* ---------- start.gg ---------- */
@@ -1271,28 +962,6 @@ input.name {
 }
 
 /* ---------- Compact (phones, very narrow docks) ---------- */
-
-/* footer.css moves the nav to the top of the page below 900px. Space it
-   from the content by the same amount as the body's top padding */
-@media (max-width: 899px) {
-	body {
-		padding-top: var(--space-3);
-	}
-
-	body > .app-nav {
-		margin-bottom: var(--space-3);
-	}
-}
-
-@media (max-width: 600px) {
-	body {
-		padding-top: var(--space-2);
-	}
-
-	body > .app-nav {
-		margin-bottom: var(--space-2);
-	}
-}
 
 @container page (max-width: 560px) {
 	.team-card {

@@ -1,171 +1,181 @@
-@font-face {
-	font-family: 'Gilroy';
-	src: url('fonts/Gilroy/Gilroy-Regular.ttf');
-	font-weight: 400;
-	font-style: normal;
+/*
+	Config page (/config). Builds on base.css (controls, panels, fields,
+	update bar), the same as the Melee page.
+
+	One panel per top-level section of config.json, laid out in balanced
+	columns. Nested sections are groups inside their panel. Text settings
+	are fields; "true"/"false" settings are switches.
+*/
+
+.page {
+	max-width: 1100px;
 }
 
-@font-face {
-	font-family: 'Gilroy';
-	src: url('fonts/Gilroy/Gilroy-SemiBold.ttf');
-	font-weight: 600;
-	font-style: normal;
+/* ---------- Panels ---------- */
+
+.settings__panels {
+	columns: 3 320px;
+	column-gap: var(--space-3);
 }
 
-@font-face {
-	font-family: 'Gilroy';
-	src: url('fonts/Gilroy/Gilroy-Bold.ttf');
+.settings__panels > .panel {
+	break-inside: avoid;
+	margin-bottom: var(--space-3);
+}
+
+.panel__icon--slippi {
+	--icon-url: url("../static/img/slippi.svg");
+}
+
+/* A nested section: small heading with a divider above it */
+.settings-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--border);
+}
+
+.settings-group__title {
+	margin: 0;
+	color: var(--subtle);
+	font-size: var(--fs-xs);
 	font-weight: 700;
-	font-style: normal;
-}
-
-:root {
-	--main-bg-color: #443344;
-	--element-bg-color: #332233;
-	--startgg-set-bg-color: #336;
-}
-
-body {
-	background-color: var(--main-bg-color);
-	font-family: 'Gilroy', sans-serif;
-	font-weight: 400;
-	color: white;
-	margin: 0;
-	padding: 16px 24px 24px 90px;
-}
-
-/* One card per top-level section, in a single column */
-#left-wrapper {
-	display: grid;
-	grid-template-columns: 1fr;
-	gap: 20px;
-	max-width: 640px;
-}
-
-#right-wrapper {
-	display: none;
-}
-
-.title {
-	display: block;
-}
-
-/* Top-level section: card with a header bar */
-div.section.d1 {
-	background-color: var(--element-bg-color);
-	border-radius: 5px;
-	box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.35);
-	padding: 0 0 12px 0;
-	overflow: hidden;
-}
-
-.title.section.d1 {
-	font-size: 22px;
-	font-weight: bold;
-	padding: 12px 18px;
-	margin-bottom: 8px;
-	/* Lightens the card's element-bg-color rather than adding another colour */
-	background-color: rgba(255, 255, 255, 0.04);
-}
-
-/* Subsection: accent heading with a divider, no extra indent */
-div.section.d2,
-div.section.d3 {
-	margin: 14px 18px 0 18px;
-	padding-top: 10px;
-	border-top: 1px solid #554455;
-}
-
-.title.section.d2,
-.title.section.d3 {
-	font-size: 13px;
-	font-weight: bold;
+	letter-spacing: 0.08em;
 	text-transform: uppercase;
-	letter-spacing: 0.1em;
-	color: #5EEBB1;
-	margin-bottom: 6px;
 }
 
-div.section.d2 div.item,
-div.section.d3 div.item {
-	margin-left: 0;
-	margin-right: 0;
+/* ---------- Text fields ---------- */
+
+/* Short values (ports, lengths) share a row with the field beside them */
+.settings-fields {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
 }
 
-/* A field: label column + input column */
-div.item {
-	display: grid;
-	grid-template-columns: 13em 1fr;
-	align-items: center;
-	gap: 12px;
-	margin: 2px 18px;
-	padding: 4px 6px;
-	border-radius: 5px;
+.settings-fields > .field {
+	flex: 1 1 100%;
 }
 
-div.item:hover {
-	background: rgba(255, 255, 255, 0.05);
+.settings-fields > .field--short {
+	flex: 0 0 7rem;
 }
 
-.title.item {
-	color: #ddd;
-	font-size: 15px;
+.settings-fields > .field--short + .field:not(.field--short),
+.settings-fields > .field:not(.field--short):has(+ .field--short) {
+	flex-basis: 10rem;
 }
 
-.checkbox-item .title.item {
-	cursor: pointer;
+/* Password / API key with a show button inside the field */
+.secret {
+	position: relative;
+	display: flex;
 }
 
-input, button {
-	font: inherit;
+.secret input {
+	padding-right: calc(var(--control) + var(--space-1));
 }
 
-input {
-	box-sizing: border-box;
-	padding: 6px 8px;
-	background: #fafafa;
-	color: #323232;
-	border: none;
-	border-radius: 5px;
-	box-shadow: 0px 2px 2px #000;
-	width: 100%;
-	max-width: 24em;
-	font-size: 14px;
-}
-
-input:focus {
-	outline: 2px solid #5EEBB1;
-}
-
-input.checkbox {
-	width: 1.2em;
-	height: 1.2em;
-	margin: 0;
-	cursor: pointer;
-	accent-color: #5EEBB1;
+.secret .btn {
+	position: absolute;
+	top: 50%;
+	right: var(--space-1);
+	transform: translateY(-50%);
+	background-color: transparent;
+	color: var(--field-placeholder);
 	box-shadow: none;
 }
 
-/* Submit stays reachable at the bottom of the window */
-button.submit {
-	justify-self: start;
-	position: sticky;
-	bottom: 16px;
-	width: 10em;
-	padding: 8px 0px;
-	cursor: pointer;
-	box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.5);
-	border-radius: 5px;
-	line-height: 20px;
-	-webkit-font-smoothing: antialiased;
-	text-align: center;
-	letter-spacing: 1px;
-	font-weight: bold;
-	border: none;
-	border-bottom: 3px solid #AAA;
-	background-color: #fff;
+.secret .btn:hover {
+	background-color: transparent;
+	color: var(--field-text);
 }
 
-button:focus {
-	outline: none;
+/* ---------- Switches ---------- */
+
+.toggles {
+	display: flex;
+	flex-direction: column;
+	margin: 0 calc(-1 * var(--space-2));
+}
+
+.toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: var(--control-sm);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius);
+	cursor: pointer;
+	transition: background-color var(--ease);
+}
+
+.toggle:hover {
+	background-color: var(--surface-2);
+}
+
+.toggle__label {
+	font-size: var(--fs-sm);
+}
+
+.switch {
+	appearance: none;
+	-webkit-appearance: none;
+	position: relative;
+	flex: none;
+	width: 36px;
+	height: 20px;
+	margin: 0;
+	border-radius: 10px;
+	background-color: var(--surface-3);
+	cursor: pointer;
+	transition: background-color var(--ease);
+}
+
+.switch::before {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background-color: var(--muted);
+	transition: transform var(--ease), background-color var(--ease);
+}
+
+.switch:checked {
+	background-color: var(--accent);
+}
+
+.switch:checked::before {
+	background-color: var(--text-on-accent);
+	transform: translateX(16px);
+}
+
+.switch:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 2px;
+}
+
+.switch.is-dirty {
+	box-shadow: none;
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.switch,
+	.switch::before {
+		transition: none;
+	}
+}
+
+/* ---------- Status ---------- */
+
+.settings__message {
+	color: var(--muted);
+	font-size: var(--fs-sm);
 }
