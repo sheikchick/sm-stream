@@ -15,6 +15,7 @@ const playerDB = require("./database.js")
 const { loadObs } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
+const startgg = require("./startgg.js");
 const { readData, writeData, updateTournament, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
 const { checkSetStart, test } = require("./slpprocess.js");
@@ -135,7 +136,6 @@ function guiData(data) {
     return ({
         ...data,
         hideSwapAll: config["Web"]["Hide 'Swap All'"],
-        apiKey: config["start.gg"]["API key"],
         // Port 0 can't be connected to, so the preview's pages never reach the live OBS
         obsPort: preview ? "0" : config["OBS"]["Websocket"]["Port"],
         obsPassword: config["OBS"]["Websocket"]["Password"],
@@ -402,6 +402,28 @@ app.post("/replay-record", (req, res) => {
         res.sendStatus(500)
     });
 });*/
+
+/* START.GG */
+
+// The pages' start.gg requests, sent on through the app's one rate limiter (startgg.js).
+// Errors come back in GraphQL's shape so pages handle them like start.gg's own.
+app.post("/startgg", async (req, res) => {
+    const { query, variables } = req.body ?? {};
+    if (typeof query !== "string" || !query.trim()) {
+        return res.status(400).json({ errors: [{ message: "No query" }] });
+    }
+    if (!config["start.gg"]["API key"]) {
+        return res.status(400).json({ errors: [{ message: "No start.gg API key set in the config" }] });
+    }
+    const priority = Math.min(9, Math.max(0, parseInt(req.body.priority) || 3));
+    const mutation = /^\s*mutation\b/.test(query);
+    try {
+        res.json(await startgg.startggFetch({ query, variables }, { priority, mutation }));
+    } catch (e) {
+        logging.warn(`start.gg request failed - ${e?.message ?? e}`);
+        res.status(502).json({ errors: [{ message: e?.message ?? String(e) }] });
+    }
+});
 
 /* START.GG SETS */
 

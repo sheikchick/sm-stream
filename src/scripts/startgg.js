@@ -9,14 +9,7 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 	if (!tournamentSlug)
 		tournamentSlug = extractSlug($("#tournament-slug").val())
 	eventId = ""
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query TournamentEvents($name:String!){
 					tournament(slug:$name){
 						id
@@ -37,13 +30,9 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				name: tournamentSlug
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			//clear up
 			$("#streams").hide()
@@ -95,14 +84,7 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 const getEventPhases = (eventId = "") => new Promise((resolve, reject) => {
 	if (!eventId)
 		eventId = $("#events :selected").val()
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query EventPhases($id:ID!){
 					event(id:$id){
 						tournament {
@@ -120,13 +102,9 @@ const getEventPhases = (eventId = "") => new Promise((resolve, reject) => {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				id: eventId
-			}, getSets
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			$("#streams").hide()
 			$("#phases").hide()
@@ -159,14 +137,7 @@ const getEventPhases = (eventId = "") => new Promise((resolve, reject) => {
 const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 	if (!phaseId)
 		phaseId = $("#phases :selected").val()
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query PhaseGroups($id:ID!){
 					phase(id:$id){
 				  		name
@@ -178,13 +149,9 @@ const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 				  		}
 					}
 			  	}
-			`,
-			variables: {
+			`, {
 				id: phaseId
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			$("#streams").hide()
 			$("#phase-groups").hide()
@@ -219,14 +186,7 @@ const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 // can't be loaded, orange if it has no stream queue.
 function getStreamQueues(button = null) {
 	tournamentSlug = extractSlug($("#tournament-slug").val())
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
             query StreamQueueOnTournament($tourneySlug: String!) {
                 tournament(slug: $tourneySlug) {
                     id
@@ -243,13 +203,9 @@ function getStreamQueues(button = null) {
                     }
                 }
             }
-			`,
-			variables: {
+			`, {
 				tourneySlug: tournamentSlug
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			$("#streams").hide()
 			$("#events").hide()
@@ -294,14 +250,7 @@ function getStreamQueue(tournamentSlug, streamName) {
 	console.log("getStreamQueue")
 	tournamentSlug ? "" : tournamentSlug = $("#streams").attr("tournament-slug")
 	streamName ? "" : streamName = $("#streams :selected").val()
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
             query StreamQueueOnTournament($tourneySlug: String!) {
                 tournament(slug: $tourneySlug) {
                     id
@@ -353,13 +302,9 @@ function getStreamQueue(tournamentSlug, streamName) {
                     }
                 }
             }
-			`,
-			variables: {
+			`, {
 				tourneySlug: tournamentSlug
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			sets = []
 			streamQueue = result.data.tournament.streamQueue.find((element) => (element.stream.streamName === streamName))
@@ -379,14 +324,7 @@ function getStreamQueue(tournamentSlug, streamName) {
 function getSets(stateArray, hideEmpty, showButtons) {
 	phaseGroup = $("#phases :selected").val();
 	console.log(phaseGroup)
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query GetSets($pgID:ID!, $page:Int!, $perPage:Int!) {
 					phaseGroup(id:$pgID) {
 						bracketType
@@ -445,15 +383,11 @@ function getSets(stateArray, hideEmpty, showButtons) {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				pgID: phaseGroup,	//phasegroupID
 				page: 1,
 				perPage: 80
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			console.log(result)
 			sets = []
@@ -532,45 +466,22 @@ function constructSetObject(set, matchRound) {
 }
 
 /* Submit first, if error try to update, if error give up */
+// No client timeout: the server queues the request behind the rate limiter
+// and sends it even if the page stops waiting, so wait for its answer
 function submitStartggSet(setId, winnerId, gameData) {
-	const submitController = new AbortController()
-	const submitTimeout = setTimeout(() => {
-		submitController.abort()
-		$("#submit-startgg-set").css("background-color", "#F56262");
-		$("#submit-startgg-set").css("border-bottom", "3px solid #F53535");
-		$("#submit-startgg-set").text("Error ");
-		$("#submit-startgg-set").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-		setTimeout(function () {
-			$("#submit-startgg-set").css("background-color", "#FFF");
-			$("#submit-startgg-set").css("border-bottom", "3px solid #AAA");
-			$("#submit-startgg-set").text("Submit start.gg");
-		}, 2000);
-	}, 5000);
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				mutation reportSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
 					reportBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
 						id
 						state
 					}
 				}
-			`,
-			variables: {
+			`, {
 				"setId": setId,
 				"winnerId": winnerId,
 				"gameData": gameData
-			},
-		}),
-		signal: submitController.signal,
-	}).then((res) => res.json())
+			})
 		.then((result) => {
-			clearTimeout(submitTimeout)
 			if (typeof result.errors !== "undefined") {
 				console.error(result.errors[0].message)
 				console.error({ setId, winnerId, gameData })
@@ -592,44 +503,19 @@ function submitStartggSet(setId, winnerId, gameData) {
 
 /* Definitely dont need 2 of these but im lazy and in a rush at the point of writing this */
 function updateStartggSet(setId, winnerId, gameData) {
-	const submitController = new AbortController()
-	const submitTimeout = setTimeout(() => {
-		submitController.abort()
-		$("#submit-startgg-set").css("background-color", "#F56262");
-		$("#submit-startgg-set").css("border-bottom", "3px solid #F53535");
-		$("#submit-startgg-set").text("Error ");
-		$("#submit-startgg-set").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-		setTimeout(function () {
-			$("#submit-startgg-set").css("background-color", "#FFF");
-			$("#submit-startgg-set").css("border-bottom", "3px solid #AAA");
-			$("#submit-startgg-set").text("Submit start.gg");
-		}, 2000);
-	}, 5000);
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				mutation updateSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
 					updateBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
 						id
 						state
 					}
 				}
-			`,
-			variables: {
+			`, {
 				"setId": setId,
 				"winnerId": winnerId,
 				"gameData": gameData
-			},
-		}),
-		signal: submitController.signal,
-	}).then((res) => res.json())
+			})
 		.then((result) => {
-			clearTimeout(submitTimeout)
 			if (typeof result.errors !== "undefined") {
 				console.error(result.errors[0].message)
 				$("#submit-startgg-set").css("background-color", "#F56262");
@@ -675,14 +561,7 @@ function findStartGGSet(fullRoundTextFilter = "") {
 		}, 2000);
 		return
 	}
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query EventSets($eventId:ID!){
 					event(id:$eventId){
 						sets( 
@@ -727,13 +606,9 @@ function findStartGGSet(fullRoundTextFilter = "") {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				eventId: eventId
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			console.log(result)
 			playerSlugs = [$("#p1-slug").val(), $("#p2-slug").val()]
@@ -820,14 +695,7 @@ function clearStartGGSet() {
 }
 
 function getSetProgress(setID) {
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query GetSet($setID:ID!) {
 					set(id:$setID) {
 						state
@@ -839,13 +707,9 @@ function getSetProgress(setID) {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				setID: setID
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			switch (result.data.set.state) {
 				case 1:
@@ -878,14 +742,7 @@ function getSetProgress(setID) {
 
 async function loadInitialStartGG(info) {
 	let setId = info.startgg.setId
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query GetSet($setId: ID!) {
 					set(id:$setId) {
 						state
@@ -909,13 +766,9 @@ async function loadInitialStartGG(info) {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				setId: setId
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then(async (result) => {
 			$("#tournament-slug").val(result.data.set.event.tournament.slug.replace("tournament/", ""))
 			await getTournamentEvents(result.data.set.event.tournament.slug.replace("tournament/", ""))
@@ -929,14 +782,7 @@ async function loadInitialStartGG(info) {
 
 function getCountryInformation() {
 	let tournamentSlug = $("#country-tournament").val()
-	fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({
-			query: `
+	startggQuery(`
 				query tournamentCountry($name:String!){
 					tournament(slug: $name){
 						participants(
@@ -959,13 +805,9 @@ function getCountryInformation() {
 						}
 					}
 				}
-			`,
-			variables: {
+			`, {
 				name: tournamentSlug
-			},
-		}),
-	})
-		.then((res) => res.json())
+			})
 		.then((result) => {
 			console.log(result)
 			let countries = new Map()

@@ -1,7 +1,8 @@
 /*
 	Player database API, shared by the Melee page (overlay.js saves a
 	player card, autocomplete.js narrows players to an event) and the
-	Database page (databasepage.js). Needs `apiKey` set by the page.
+	Database page (databasepage.js). start.gg requests go through
+	startggQuery() in common.js.
 */
 
 /**
@@ -17,17 +18,6 @@ function submitPlayer(request) {
 		},
 		timeout: 5000
 	}).fail((response) => console.log(response))
-}
-
-function startggQuery(query, variables) {
-	return fetch('https://api.start.gg/gql/alpha', {
-		method: 'POST',
-		headers: {
-			'Authorization': 'Bearer ' + apiKey,
-			'Content-Type': 'application/json',
-		},
-		body: JSON.stringify({ query, variables }),
-	}).then((res) => res.json())
 }
 
 const startggError = (result, fallback) => new Error(result?.errors?.[0]?.message || fallback)
@@ -74,9 +64,11 @@ const ENTRANTS_PER_PAGE = 50
 
 /**
  * Every player entered in an event who has a start.gg account, as
- * database players (both players of a doubles team).
+ * database players (both players of a doubles team). Pages are sent at low
+ * priority so a big import doesn't hold up the Melee page's requests.
+ * @param {(page: number, totalPages: number) => void} [onPage] called after each page
  */
-const getEventPlayers = async (eventId) => {
+const getEventPlayers = async (eventId, onPage = null) => {
 	const players = []
 	let totalPages = 1
 	for (let page = 1; page <= totalPages; page++) {
@@ -106,12 +98,13 @@ const getEventPlayers = async (eventId) => {
 					}
 				}
 			}
-		`, { id: eventId, page, perPage: ENTRANTS_PER_PAGE })
+		`, { id: eventId, page, perPage: ENTRANTS_PER_PAGE }, STARTGG_PRIORITY_BULK)
 		const entrants = result?.data?.event?.entrants
 		if (!entrants) {
 			throw startggError(result, "Event not found")
 		}
 		totalPages = entrants.pageInfo?.totalPages || 1
+		onPage?.(page, totalPages)
 		for (const entrant of entrants.nodes || []) {
 			for (const participant of entrant.participants || []) {
 				if (participant.user?.discriminator) {
