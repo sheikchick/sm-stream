@@ -407,6 +407,27 @@ function updateScene() {
 		})
 }
 
+const OUTPUT_LABELS = { stream: "On stream", vod: "On VOD", overlay: "On overlay" }
+
+/**
+ * Show in the live strip whether OBS is streaming, only recording, or
+ * neither (or not connected). Styled by data-output in melee.css.
+ */
+function updateOutputBadge() {
+	const active = (request) => obs
+		? obs.call(request).then(status => status.outputActive, () => false)
+		: Promise.resolve(false)
+	Promise.all([active("GetStreamStatus"), active("GetRecordStatus")]).then(([streaming, recording]) => {
+		const output = streaming ? "stream" : recording ? "vod" : "overlay"
+		const $badge = $(".live-badge")
+		if ($badge.attr("data-output") === output) {
+			return
+		}
+		$badge.attr("data-output", output)
+		$badge.find(".live-badge__text").text(OUTPUT_LABELS[output])
+	})
+}
+
 function getRecordStatus() {
 	obs.call('GetRecordStatus')
 		.catch(() => false)

@@ -395,6 +395,24 @@ select.is-dirty,
 	text-transform: uppercase;
 }
 
+/* updateOutputBadge (overlay.js) sets data-output from OBS: a pulsing dot
+   while streaming, a camera while only recording, nothing otherwise */
+.live-dot,
+.live-vod-icon {
+	display: none;
+}
+
+.live-badge[data-output="stream"] .live-dot,
+.live-badge[data-output="vod"] .live-vod-icon {
+	display: block;
+}
+
+.live-vod-icon {
+	width: 1.1em;
+	height: 1.1em;
+	color: var(--vod);
+}
+
 .live-dot {
 	width: 8px;
 	height: 8px;
@@ -554,10 +572,10 @@ select.is-dirty,
 	--team: var(--team-neutral);
 	--team-bg: var(--team-neutral-bg);
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto auto;
+	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas:
-		"head head head"
-		"players chars score";
+		"head head"
+		"players score";
 	align-items: center;
 	gap: var(--space-3);
 	padding: var(--space-3);
@@ -615,25 +633,31 @@ select.is-dirty,
 	grid-area: players;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--space-5);
 	min-width: 0;
 }
 
+/* Country + name on top, the smaller fields below, character beside both */
 .player {
 	display: grid;
-	grid-template-columns: minmax(4.5em, 7.5em) minmax(0, 1fr);
+	grid-template-columns: auto minmax(0, 1fr) auto;
 	grid-template-areas:
-		"prefix name"
-		"meta meta";
-	gap: var(--space-2);
+		"flag name csp"
+		"meta meta csp";
+	align-items: center;
+	gap: var(--space-1) var(--space-2);
 	min-width: 0;
 }
 
-.player .prefix {
-	grid-area: prefix;
-	align-self: stretch;
-	font-size: var(--fs-sm);
-	text-align: right;
+.player__flag {
+	grid-area: flag;
+	display: flex;
+}
+
+/* Country picker: flagpicker.css styles it, this only sizes it to the name */
+.player__flag .flag-picker {
+	--flag-picker-width: 3.6em;
+	--flag-picker-height: calc(var(--control) + 8px);
 }
 
 .name-field {
@@ -652,37 +676,31 @@ input.name {
 	grid-area: meta;
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-2);
+	gap: var(--space-1);
 	min-width: 0;
 }
 
-.player__meta .pronouns {
-	flex: 1 1 4.5em;
+.player__meta input[type="text"] {
+	flex: 1 1 5em;
 	width: auto;
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
 	font-size: var(--fs-sm);
 }
 
-.player__meta .slug {
-	flex: 1 1 4.5em;
-	width: auto;
-	font-size: var(--fs-sm);
+/* Player slugs are 8 characters */
+.player__meta input.slug {
+	flex: none;
+	width: calc(9ch + 2 * var(--space-2));
 }
 
-/* Country picker: flagpicker.css styles it, this only sizes it */
-.player__meta .flag-picker {
-	--flag-picker-width: 3.6em;
-}
-
-.team-card__chars {
-	grid-area: chars;
-	display: flex;
-	gap: var(--space-2);
+.player .csp {
+	grid-area: csp;
 }
 
 .csp {
 	width: 68px;
 	height: 93px;
-	border-radius: var(--radius);
 	cursor: pointer;
 	transition: background-color var(--ease);
 }
@@ -738,13 +756,15 @@ input.name {
 	background-color: var(--field-bg-hover);
 }
 
-/* Highlights while hovering a swap button */
-.team-card.hl-info :is(input.prefix, input.name, input.pronouns, input.slug, .flag-picker) {
-	background-color: var(--highlight);
-}
-
-.team-card.hl-chars .csp {
-	background-color: var(--highlight-soft);
+/* Marks what a swap button will change while it's hovered (the hl-*
+   classes come from hoverListeners in overlay.js). A soft glow, so it can't
+   be mistaken for the solid outline of an unsaved field (.is-dirty) */
+.team-card.hl-info :is(input.prefix, input.name, input.pronouns, input.slug, .flag-picker),
+.team-card.hl-chars .csp,
+.seats__row:has(> .seat-changer--sides:is(:hover, :focus-visible)) .seat,
+.seat-pair:has(> .seat-changer:is(:hover, :focus-visible)) .seat {
+	/* A filter, not box-shadow, so fields keep their inset underline */
+	filter: drop-shadow(0 0 2px var(--highlight)) drop-shadow(0 0 6px var(--highlight-glow));
 }
 
 /* Name autocomplete */
@@ -832,8 +852,27 @@ input.name {
 	flex: 1 1 18em;
 	align-items: center;
 	justify-content: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+
+/* Boxes seats 1-2 and 3-4, so the middle button reads as swapping whole sides */
+.seat-pair {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
 	gap: var(--space-1);
 	min-width: 0;
+	padding: var(--space-1);
+	border: 1px dashed var(--border);
+	border-radius: var(--radius);
+}
+
+/* One seat per side in singles: drop the box so the two seats sit
+   either side of the swap button, like the two pairs do in doubles */
+#main[data-mode="singles"] .seat-pair {
+	display: contents;
 }
 
 .seat {
@@ -1218,8 +1257,12 @@ input.name {
 		display: none;
 	}
 
+	/* Left border is the divider between the badge and the names; the
+	   padding matches the head's gap so it sits halfway between them */
 	.live-strip.is-collapsed .live-strip__summary {
 		display: block;
+		padding-left: var(--space-3);
+		border-left: 1px solid var(--subtle);
 	}
 
 	.live-strip.is-collapsed .live-strip__chevron {
@@ -1229,19 +1272,35 @@ input.name {
 
 /* ---------- Compact (phones, very narrow docks) ---------- */
 
+/* footer.css moves the nav to the top of the page below 900px. Space it
+   from the content by the same amount as the body's top padding */
+@media (max-width: 899px) {
+	body {
+		padding-top: var(--space-3);
+	}
+
+	body > .app-nav {
+		margin-bottom: var(--space-3);
+	}
+}
+
 @media (max-width: 600px) {
 	body {
 		padding-top: var(--space-2);
+	}
+
+	body > .app-nav {
+		margin-bottom: var(--space-2);
 	}
 }
 
 @container page (max-width: 560px) {
 	.team-card {
-		grid-template-columns: auto minmax(0, 1fr);
+		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas:
-			"head head"
-			"players players"
-			"chars score";
+			"head"
+			"players"
+			"score";
 		padding: var(--space-2) var(--space-2) var(--space-3);
 	}
 
@@ -1252,10 +1311,6 @@ input.name {
 	.csp {
 		width: 56px;
 		height: 77px;
-	}
-
-	.player {
-		grid-template-columns: minmax(4em, 5.5em) minmax(0, 1fr);
 	}
 
 	.field--wide {
@@ -1288,7 +1343,7 @@ input.name {
 		gap: var(--space-2);
 	}
 
-	.player__meta .flag-picker {
+	.player__flag .flag-picker {
 		--flag-picker-width: 3em;
 	}
 }
