@@ -1,7 +1,144 @@
+const Bottleneck = require("bottleneck");
 const logging = require("./logging.js");
 
 const GQL_URL = 'https://api.start.gg/gql/alpha';
-const GQL_TIMEOUT = 15000;
+const GQL_TIMEOUT = 30000;
+
+/*
+    Every start.gg request in the app goes through startggFetch: the server's own
+    (auto-submit) and the browser's, which come in through the /startgg route.
+    start.gg allows 80 requests in any rolling 60s per API key, so requests start
+    at least 800ms apart (at most 75 a minute). Don't switch to a per-minute
+    reservoir: the window is rolling, so a reservoir can fit 160 in 60s.
+*/
+const MIN_TIME = 800;
+const PAUSE_MS = 60000;         // start.gg sends no Retry-After; a full window clears our own requests
+const MAX_PAUSES = 3;           // a request fails after this many 429s
+const RETRY_DELAYS = [1000, 2000, 4000];
+
+// maxConcurrent keeps only a few requests waiting in a slot during a 429 pause,
+// so the queue's priorities still decide what goes first after it
+const limiter = new Bottleneck({ minTime: MIN_TIME, maxConcurrent: 4 });
+
+// Set by a 429: every request waits until then before it is sent
+let pausedUntil = 0;
+// When the last request was sent. The limiter spaces starts, but requests that
+// waited out a pause would all be sent together when it ends without this
+let lastSent = 0;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class StartggError extends Error {
+    constructor(message, { status = 0, retry = false } = {}) {
+        super(message);
+        this.status = status;
+        this.retry = retry;
+    }
+}
+
+// One HTTP request. Resolves with the parsed JSON, GraphQL errors included
+const sendOnce = async (body) => {
+    const key = config?.["start.gg"]?.["API key"];
+    if (!key) {
+        throw new StartggError("No start.gg API key set in the config");
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), GQL_TIMEOUT);
+    try {
+        const res = await fetch(GQL_URL, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + key,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+        });
+        if (res.status === 429) {
+            throw new StartggError("start.gg rate limit (HTTP 429)", { status: 429 });
+        }
+        const text = await res.text();
+        let result;
+        try {
+            result = JSON.parse(text);
+        } catch {
+            throw new StartggError(`start.gg returned HTTP ${res.status} with a response that is not JSON`,
+                { status: res.status, retry: res.status >= 500 });
+        }
+        // A 4xx with GraphQL errors says more than its status: give it to the caller
+        if (!res.ok && !result?.errors) {
+            throw new StartggError(`start.gg returned HTTP ${res.status} ${res.statusText}`,
+                { status: res.status, retry: res.status >= 500 });
+        }
+        if (res.status >= 500) {
+            throw new StartggError(`start.gg returned HTTP ${res.status}: ${JSON.stringify(result.errors)}`,
+                { status: res.status, retry: true });
+        }
+        return result;
+    } catch (e) {
+        if (e instanceof StartggError) {
+            throw e;
+        }
+        if (e.name === 'AbortError') {
+            throw new StartggError(`start.gg did not respond within ${GQL_TIMEOUT / 1000}s`, { retry: true });
+        }
+        throw new StartggError(`Couldn't reach start.gg - ${e?.cause?.code || e?.message || e}`, { retry: true });
+    } finally {
+        clearTimeout(timeout);
+    }
+};
+
+// Runs in a limiter slot: waits out a 429 pause while holding the slot, so
+// nothing else is sent during it either
+const attempt = async (body) => {
+    for (;;) {
+        const at = Math.max(pausedUntil, lastSent + MIN_TIME);
+        if (Date.now() >= at) {
+            break;
+        }
+        await sleep(at - Date.now());
+    }
+    lastSent = Date.now();
+    try {
+        return await sendOnce(body);
+    } catch (e) {
+        if (e.status === 429 && Date.now() >= pausedUntil) {
+            pausedUntil = Date.now() + PAUSE_MS;
+            logging.warn(`start.gg rate limit hit - pausing all start.gg requests for ${PAUSE_MS / 1000}s`);
+        }
+        throw e;
+    }
+};
+
+/**
+ * Send a GraphQL request to start.gg through the app's one rate limiter.
+ * Queries are retried on network errors, timeouts and 5xx; a mutation only
+ * after a 429 (start.gg refuses those before running them), since one that
+ * timed out may already have been applied.
+ * @param {{query: string, variables?: object}} body
+ * @param {{priority?: number, mutation?: boolean}} options  priority 0-9, lower runs first
+ * @returns {Promise<object>}  the parsed response, GraphQL errors included; rejects with an Error saying why
+ */
+exports.startggFetch = async (body, { priority = 5, mutation = false } = {}) => {
+    let pauses = 0;
+    let retries = 0;
+    for (;;) {
+        try {
+            return await limiter.schedule({ priority }, attempt, body);
+        } catch (e) {
+            if (e.status === 429) {
+                if (++pauses >= MAX_PAUSES) {
+                    throw new Error(`start.gg rate limit: still refused after ${MAX_PAUSES} pauses`);
+                }
+            } else if (e.retry && !mutation && retries < RETRY_DELAYS.length) {
+                logging.warn(`start.gg request failed, retrying - ${e.message}`);
+                await sleep(RETRY_DELAYS[retries++]);
+            } else {
+                throw e;
+            }
+        }
+    }
+};
 
 exports.submitStartggSet = async (data, startggSwapped) => {
     const setData = constructGQLSet(data, startggSwapped)
@@ -36,17 +173,9 @@ exports.submitStartggSet = async (data, startggSwapped) => {
  * @returns {Promise}   rejects with an Error saying why: timeout, network error, HTTP status or GraphQL errors
  */
 const GQLSubmit = async (type, setId, winnerId, gameData) => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), GQL_TIMEOUT);
     try {
-        const res = await fetch(GQL_URL, {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Bearer ' + config["start.gg"]["API key"],
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                query: `
+        const result = await exports.startggFetch({
+            query: `
 				mutation ${type}($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
 					${type}(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
 						id
@@ -54,36 +183,22 @@ const GQLSubmit = async (type, setId, winnerId, gameData) => {
 					}
 				}
 			`,
-                variables: {
-                    "setId": setId,
-                    "winnerId": winnerId,
-                    "gameData": gameData
-                },
-            }),
-            signal: controller.signal,
-        });
-        const text = await res.text();
-        let result;
-        try {
-            result = JSON.parse(text);
-        } catch {
-            throw new Error(`start.gg returned HTTP ${res.status} with a response that is not JSON`);
-        }
-        // GraphQL errors can come with a 200 or an error status; they say more than the status does
+            variables: {
+                "setId": setId,
+                "winnerId": winnerId,
+                "gameData": gameData
+            },
+        }, { priority: 1, mutation: true });
         if (result?.errors) {
-            throw new Error(`start.gg returned errors (HTTP ${res.status}): ${JSON.stringify(result.errors)}`);
-        }
-        if (!res.ok) {
-            throw new Error(`start.gg returned HTTP ${res.status} ${res.statusText}`);
+            throw new Error(`start.gg returned errors: ${JSON.stringify(result.errors)}`);
         }
         return result;
     } catch (e) {
-        if (e.name === 'AbortError') {
-            throw new Error(`start.gg did not respond within ${GQL_TIMEOUT / 1000}s (the set may still have been reported)`);
+        if (e.retry && !e.status) {
+            // Timed out or the connection dropped: start.gg may have got it
+            throw new Error(`${e.message} (the set may still have been reported)`);
         }
         throw e;
-    } finally {
-        clearTimeout(timeout);
     }
 };
 

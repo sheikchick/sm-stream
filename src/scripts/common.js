@@ -110,3 +110,21 @@ function flashState(el, state, ms = 2000) {
 		$el.data("flashTimer", setTimeout(() => $el.removeAttr("data-state"), ms))
 	}
 }
+
+/* start.gg: every request goes through the server (/startgg), which spaces
+   them out to stay under start.gg's rate limit. Lower priority runs first. */
+const STARTGG_PRIORITY_BULK = 7
+
+/**
+ * Send a GraphQL query or mutation to start.gg.
+ * @returns {Promise<object>} the response; a failure the server couldn't get
+ *   past comes back as `{ errors: [{ message }] }`, like start.gg's own errors
+ */
+function startggQuery(query, variables = {}, priority = 3, signal = undefined) {
+	return fetch("/startgg", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ query, variables, priority }),
+		signal,
+	}).then((res) => res.json())
+}

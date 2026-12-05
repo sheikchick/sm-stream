@@ -366,9 +366,25 @@ function loadImportPlayers() {
 	}
 	setImportStatus("Loading players…")
 	$("#import-add, #import-filter").prop("disabled", true)
+	// Pages loaded / total of the events being fetched. start.gg's rate limit
+	// spaces requests out, so a big tournament takes minutes: show it moving
+	const progress = new Map()
+	const onPage = (id) => (page, total) => {
+		progress.set(id, { page, total })
+		if (token !== importToken) {
+			return
+		}
+		let done = 0
+		let all = 0
+		for (const p of progress.values()) {
+			done += p.page
+			all += p.total
+		}
+		setImportStatus(`Loading players… page ${done} of ${all}`)
+	}
 	Promise.all(ids.map((id) => {
 		if (!importEventPlayers.has(id)) {
-			const request = getEventPlayers(id)
+			const request = getEventPlayers(id, onPage(id))
 			request.catch(() => importEventPlayers.delete(id))
 			importEventPlayers.set(id, request)
 		}
