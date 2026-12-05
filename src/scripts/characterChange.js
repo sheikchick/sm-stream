@@ -68,9 +68,8 @@ $(".char-colour").on("click", function (el) {
 	$(`#${imgId}`).attr("src", `static/img/melee/${iconType}/${character}/${colour}.png`)
 	$(`#${imgId}`).attr("character", character)
 	$(`#${imgId}`).attr("colour", colour)
-	if(window.location.pathname === "/database") {
-		showSubmit($("#characterSelect").attr("index"))
-	}
+	// Lets a page react to the new character (the Database page marks the row as edited)
+	$(`#${imgId}`).trigger("characterchange")
 });
 
 $('.char-colour').on('dragstart', function (event) { event.preventDefault(); });
