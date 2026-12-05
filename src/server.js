@@ -86,11 +86,13 @@ app.post("/update-melee", (req, res) => {
         });
 });
 
-app.post("/update-melee-crews", (req, res) => {
-    let info = req.body;
-    writeData(CREWS, info)
-        .then(() => {
-            res.sendStatus(200);
+// Replies with crews.json as saved (normalised by fixCrewsJSON), so the page can show exactly that
+app.post("/update-crews", (req, res) => {
+    writeData(CREWS, req.body)
+        .then(() => readData(CREWS))
+        .then((data) => {
+            logging.log("Updated crews.json")
+            res.json(data);
         })
         .catch(() => {
             res.sendStatus(500);
@@ -174,6 +176,13 @@ fs.readdir(overlayDir, {withFileTypes: true}).then((overlays) => {
 // endpoints for data in /data/json
 
 DATAFILES.forEach((f) => {
+    // crews.json is always served normalised, so a missing or old-format file still reads as valid crews
+    if (f === CREWS) {
+        app.all(`/${f}`, (req, res) => {
+            readData(CREWS).then((data) => res.json(data));
+        });
+        return;
+    }
     app.all(`/${f}`, (req, res) => {
         res.sendFile(path.join(process.cwd(), DIRECTORY + f), (error) => {
             if (error) {

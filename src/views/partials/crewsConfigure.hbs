@@ -1,0 +1,273 @@
+<section id="live-strip" class="live-strip" data-mode="singles" aria-label="What the overlay is showing">
+	<button type="button" id="live-toggle" class="live-strip__head" onclick="toggleLiveStrip()" aria-expanded="true"
+		aria-controls="live-body" title="Show or hide what the overlay is showing">
+		<span class="live-badge" data-output="overlay"><span class="live-dot"></span><i
+				class="fa-solid fa-video live-vod-icon"></i><span class="live-badge__text">On overlay</span></span>
+		<span id="live-summary" class="live-strip__summary"></span>
+		<i class="fa-solid fa-chevron-up live-strip__chevron"></i>
+	</button>
+	<div id="live-body" class="live-strip__body">
+		<div id="p1-info-actual" class="live-team">
+			<div class="live-names">
+				<span id="crew1-name-actual" class="live-crew"></span>
+				<span id="p1-name-actual" class="live-name"></span>
+			</div>
+			<div class="live-stocks">
+				<img id="p1-character-actual" class="stock-icon" src="static/img/melee/stock_icons/empty.png" alt="">
+			</div>
+			<span id="p1-score-actual" class="live-score" title="Stocks the crew has left"></span>
+		</div>
+		<div id="data-actual" class="live-meta">
+			<span id="round-actual" class="live-round"></span>
+			<span class="live-bestof">Crews</span>
+		</div>
+		<div id="p2-info-actual" class="live-team">
+			<span id="p2-score-actual" class="live-score" title="Stocks the crew has left"></span>
+			<div class="live-stocks">
+				<img id="p2-character-actual" class="stock-icon" src="static/img/melee/stock_icons/empty.png" alt="">
+			</div>
+			<div class="live-names">
+				<span id="crew2-name-actual" class="live-crew"></span>
+				<span id="p2-name-actual" class="live-name"></span>
+			</div>
+		</div>
+	</div>
+</section>
+
+<div class="tabs" role="tablist" aria-label="Sections">
+	<button type="button" class="tab" role="tab" data-tab="match" aria-selected="true"
+		onclick="showTab('match')">Crews</button>
+	<button type="button" class="tab" role="tab" data-tab="startgg" aria-selected="false"
+		onclick="showTab('startgg')">start.gg</button>
+</div>
+
+<div id="left-wrapper">
+	<section class="panel" aria-labelledby="crews-title">
+		<header class="panel__head">
+			<h2 class="panel__title" id="crews-title"><i class="fa-solid fa-people-group"></i>Crews</h2>
+		</header>
+		<div class="panel__body">
+			<div class="crews">
+			<section id="p1-info-change" class="team-card crew-card" data-crew="1" aria-label="Crew 1">
+				<header class="crew-card__head">
+					<input type="text" id="crew1-name" class="crew-name" placeholder="Crew 1 name" aria-label="Crew 1 name"
+						autocomplete="off" spellcheck="false">
+					<span class="crew-card__total" title="Stocks the crew has left"><span id="crew1-total"
+							class="crew-card__total-value">0</span> stocks left</span>
+				</header>
+
+				<div class="crew-card__now">
+					<span class="crew-card__label">Playing now</span>
+					<div class="player">
+						<div class="player__flag">
+							<select class="flag" id="p1-flag" title="Country"></select>
+						</div>
+						<div class="name-field">
+							<input type="text" id="p1-name" class="name change" placeholder="Player name" autocomplete="off"
+								onKeyUp="showResults(this.id, this.value)">
+							<div id="p1-autofill" class="autofill"></div>
+						</div>
+						<div class="player__meta">
+							<button type="button" id="t1p1-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('1')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p1-prefix" class="prefix" placeholder="Prefix" title="Prefix">
+							<input type="text" id="p1-pronouns" class="pronouns" placeholder="Pronouns" title="Pronouns">
+							<input type="text" id="p1-slug" class="slug" placeholder="Slug" title="start.gg slug">
+						</div>
+						<img id="p1-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 1)">
+					</div>
+					<div class="crew-card__now-tools">
+						<div class="stepper" role="group" aria-label="Crew 1: stocks left for the player playing now">
+							<button type="button" class="stepper__btn" onclick="changeActiveStocks(1, -1)"
+								aria-label="One stock fewer">−</button>
+							<input type="number" id="p1-stocks-change" class="score change" min="0" max="99" inputmode="numeric"
+								aria-label="Stocks left">
+							<button type="button" class="stepper__btn" onclick="changeActiveStocks(1, 1)"
+								aria-label="One stock more">+</button>
+						</div>
+						<button type="button" id="crew1-next" class="btn btn--sm next-player" onclick="nextPlayer(1)"
+							title="Eliminate the player playing now and bring in the next one with stocks left">
+							Next player <i class="fa-solid fa-forward-step"></i></button>
+					</div>
+				</div>
+
+				<div class="roster">
+					<div class="roster__head">
+						<span class="roster__title">Crew</span>
+						<span id="crew1-count" class="roster__count"></span>
+					</div>
+					<ol id="crew1-members" class="roster__list" aria-label="Crew 1 members"></ol>
+					<button type="button" id="crew1-add" class="btn btn--sm btn--ghost roster__add roster__add--member"
+						onclick="addMember(1, false)" title="Add a member to both crews">
+						<i class="fa-solid fa-user-plus"></i>Add member</button>
+				</div>
+
+				<div class="roster roster--reserves">
+					<div class="roster__head">
+						<span class="roster__title">Reserves</span>
+						<span class="roster__hint">sub in for a crew member</span>
+					</div>
+					<ol id="crew1-reserves" class="roster__list" aria-label="Crew 1 reserves"></ol>
+					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addMember(1, true)">
+						<i class="fa-solid fa-user-plus"></i>Add reserve</button>
+				</div>
+			</section>
+
+			<section id="p2-info-change" class="team-card crew-card" data-crew="2" aria-label="Crew 2">
+				<header class="crew-card__head">
+					<input type="text" id="crew2-name" class="crew-name" placeholder="Crew 2 name" aria-label="Crew 2 name"
+						autocomplete="off" spellcheck="false">
+					<span class="crew-card__total" title="Stocks the crew has left"><span id="crew2-total"
+							class="crew-card__total-value">0</span> stocks left</span>
+				</header>
+
+				<div class="crew-card__now">
+					<span class="crew-card__label">Playing now</span>
+					<div class="player">
+						<div class="player__flag">
+							<select class="flag" id="p2-flag" title="Country"></select>
+						</div>
+						<div class="name-field">
+							<input type="text" id="p2-name" class="name change" placeholder="Player name" autocomplete="off"
+								onKeyUp="showResults(this.id, this.value)">
+							<div id="p2-autofill" class="autofill"></div>
+						</div>
+						<div class="player__meta">
+							<button type="button" id="t2p1-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('2')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p2-prefix" class="prefix" placeholder="Prefix" title="Prefix">
+							<input type="text" id="p2-pronouns" class="pronouns" placeholder="Pronouns" title="Pronouns">
+							<input type="text" id="p2-slug" class="slug" placeholder="Slug" title="start.gg slug">
+						</div>
+						<img id="p2-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 2)">
+					</div>
+					<div class="crew-card__now-tools">
+						<div class="stepper" role="group" aria-label="Crew 2: stocks left for the player playing now">
+							<button type="button" class="stepper__btn" onclick="changeActiveStocks(2, -1)"
+								aria-label="One stock fewer">−</button>
+							<input type="number" id="p2-stocks-change" class="score change" min="0" max="99" inputmode="numeric"
+								aria-label="Stocks left">
+							<button type="button" class="stepper__btn" onclick="changeActiveStocks(2, 1)"
+								aria-label="One stock more">+</button>
+						</div>
+						<button type="button" id="crew2-next" class="btn btn--sm next-player" onclick="nextPlayer(2)"
+							title="Eliminate the player playing now and bring in the next one with stocks left">
+							Next player <i class="fa-solid fa-forward-step"></i></button>
+					</div>
+				</div>
+
+				<div class="roster">
+					<div class="roster__head">
+						<span class="roster__title">Crew</span>
+						<span id="crew2-count" class="roster__count"></span>
+					</div>
+					<ol id="crew2-members" class="roster__list" aria-label="Crew 2 members"></ol>
+					<button type="button" id="crew2-add" class="btn btn--sm btn--ghost roster__add roster__add--member"
+						onclick="addMember(2, false)" title="Add a member to both crews">
+						<i class="fa-solid fa-user-plus"></i>Add member</button>
+				</div>
+
+				<div class="roster roster--reserves">
+					<div class="roster__head">
+						<span class="roster__title">Reserves</span>
+						<span class="roster__hint">sub in for a crew member</span>
+					</div>
+					<ol id="crew2-reserves" class="roster__list" aria-label="Crew 2 reserves"></ol>
+					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addMember(2, true)">
+						<i class="fa-solid fa-user-plus"></i>Add reserve</button>
+				</div>
+			</section>
+			</div>
+
+			<div id="middle-row" class="swap-bar">
+				<button type="button" id="swap-crews" class="btn btn--sm btn--ghost" onclick="swapCrews()"
+					title="Swap the two crews between sides">Swap crews <i class="fa-solid fa-arrow-right-arrow-left"></i></button>
+				<button type="button" id="reset-stocks" class="btn btn--sm btn--ghost" onclick="resetStocks()"
+					title="Give every crew member the full stocks again">Reset stocks <i class="fas fa-undo"></i></button>
+			</div>
+
+			<div id="seat-wrapper" class="seats">
+				<span class="seats__label">Seats<small>left to right at the setup</small></span>
+				<div class="seats__row">
+					<div class="seat-pair">
+						<div class="seat" id="p1-left-seat" index="1">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name"></span>
+						</div>
+					</div>
+					<button type="button" class="btn btn--icon btn--ghost seat-changer seat-changer--sides"
+						onclick="swapSeatSides()" title="Swap the left and right seats"
+						aria-label="Swap the left and right seats"><i class="fa-solid fa-arrow-right-arrow-left"></i></button>
+					<div class="seat-pair">
+						<div class="seat" id="p2-left-seat" index="2">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name"></span>
+						</div>
+					</div>
+				</div>
+				<button type="button" id="seat-reset" class="btn btn--icon btn--ghost" onclick="resetSeats()"
+					title="Reset seats"><i class="fa-solid fa-rotate-left"></i></button>
+			</div>
+		</div>
+	</section>
+
+	<section id="data-wrapper" class="panel" aria-labelledby="match-title">
+		<header class="panel__head">
+			<h2 class="panel__title" id="match-title"><i class="fa-solid fa-trophy"></i>Match</h2>
+		</header>
+		<div class="panel__body form-grid">
+			<label class="field field--wide">
+				<span class="field__label">Tournament</span>
+				<input type="text" id="tournament-change" placeholder="Tournament">
+			</label>
+			<label class="field">
+				<span class="field__label">Round</span>
+				<input type="text" id="round-change" placeholder="Round">
+			</label>
+			<label class="field">
+				<span class="field__label">Stocks per player</span>
+				<input type="number" id="stocks-per-player" min="1" max="99" inputmode="numeric"
+					title="Stocks each crew member starts with (used by Reset stocks, new members and start.gg sets)">
+			</label>
+		</div>
+	</section>
+
+	<section id="caster-wrapper" class="panel" aria-labelledby="casters-title">
+		<header class="panel__head">
+			<h2 class="panel__title" id="casters-title"><i class="fa-solid fa-microphone"></i>Commentary</h2>
+		</header>
+		<div class="panel__body casters">
+			<div class="caster">
+				<input type="text" id="caster1-name" class="caster-name" placeholder="Caster 1 name">
+				<input type="text" id="caster1-pronouns" class="pronouns" placeholder="Pronouns">
+			</div>
+			<div class="caster">
+				<input type="text" id="caster2-name" class="caster-name" placeholder="Caster 2 name">
+				<input type="text" id="caster2-pronouns" class="pronouns" placeholder="Pronouns">
+			</div>
+		</div>
+	</section>
+
+	<section id="obs-wrapper" class="panel" aria-labelledby="obs-title" hidden>
+		<header class="panel__head">
+			<h2 class="panel__title" id="obs-title"><i class="fa-solid fa-video"></i>Stream</h2>
+		</header>
+		<div class="panel__body obs" id="obs-load">
+			<button type="button" id="ffmpeg-clip" class="btn btn--icon" onclick="clip()" title="Save a clip"><img
+					class="clip" src="static/img/clip.svg" alt="Clip" /></button>
+			<div id="scene-box">
+				<select id="scenes" aria-label="OBS scene"></select>
+				<button type="button" id="update-scene" class="btn scene" onclick="updateScene()">Change scene</button>
+			</div>
+		</div>
+	</section>
+
+	<div class="action-bar">
+		<button type="button" class="btn update" onclick="update()"><span class="update__label">Update</span> <i
+				class="fa fa-sync"></i></button>
+	</div>
+</div>

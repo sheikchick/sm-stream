@@ -207,7 +207,7 @@ input[type="number"]::-webkit-outer-spin-button {
 	margin: 0;
 }
 
-/* Edits not yet sent or saved (Melee: markPendingChanges in overlay.js) */
+/* Edits not yet sent or saved (Melee: markPendingChanges in overlay.js; Crews: in crews.js) */
 input.is-dirty,
 select.is-dirty,
 .btn.is-dirty {

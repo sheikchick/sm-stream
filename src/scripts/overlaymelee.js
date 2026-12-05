@@ -139,7 +139,7 @@ function loadInitialChanges() {
 				$("#startgg-p2-entrant").text(info.startgg.entrant2.id || "")
 				$("#startgg-p2-name").text(info.startgg.entrant2.name || "")
 				$("#startgg-set-round").text(info.startgg.round || "")
-				$("#startgg-set-id").text(info.startgg.id || "")
+				$("#startgg-set-id").text(info.startgg.setId || "")
 				$("#current-set-wrapper-info>.wrapper").show()
 				loadInitialStartGG(info)
 			}

@@ -1,1040 +1,360 @@
-@font-face {
-	font-family: 'Noto Color Emoji';
-	src: url('fonts/NotoColorEmoji.ttf');
+/*
+	Crews GUI (/crews). Builds on match.css (live strip, player editor,
+	stepper, swap bar, seats, start.gg panel), loaded before this.
+
+	Colours come only from css/themes/*.css and sizes from css/tokens.css.
+*/
+
+/* The crew cards sit side by side once the editor column has room for both */
+#left-wrapper {
+	container: crews / inline-size;
 }
 
-@media (max-width: 1305px) and (orientation:landscape) {
-	body {
-		zoom: 100%;
+.crews {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	align-items: start;
+}
+
+@container crews (min-width: 760px) {
+	.crews {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 }
 
-@media (max-width: 1186px) and (orientation:landscape) {
-	body {
-		zoom: 90%;
-	}
-}
+/* ---------- Crew card ---------- */
 
-@media (max-width: 1065px) and (orientation:landscape) {
-	body {
-		zoom: 80%;
-	}
-}
-
-@media (max-width: 947px) and (orientation:landscape) {
-	body {
-		zoom: 70%;
-	}
-}
-
-:root {
-	--main-bg-color: #443344;
-	--element-bg-color: #332233;
-	--startgg-set-bg-color: #336;
-}
-
-.stroke {
-}
-
-/* GENERAL */
-body {
+.crew-card {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 0.5em;
-	background-color: var(--main-bg-color);
-	color: white;
+	align-items: stretch;
+	gap: var(--space-3);
+	min-width: 0;
 }
 
-button {
-	width: 116px;
-	padding: 10px 0px;
-	cursor: pointer;
-	border-radius: 5px;
-	line-height: 18px;
-	-webkit-font-smoothing: antialiased;
-	text-align: center;
-	letter-spacing: 1px;
-	vertical-align: middle;
-	border: none;
-	border-bottom: 3px solid #AAA;
-}
-
-button:focus {
-	outline: none;
-}
-
-.score-changer:focus {
-}
-
-
-select {
-	display: none;
-	font-size: 14px;
-	width: 160px;
-	appearance: none;
-	-webkit-appearance: none;
-	padding: 10px 25px 10px 10px;
-	display: inline-block;
-	background: #fafafa;
-	color: #323232;
-	border-radius: 5px;
-	background-position: right 50%;
-	background-repeat: no-repeat;
-	background-image: url('data:image/svg+xml;utf8,<?xml version="1.0" encoding="utf-8"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="12" version="1"><path d="M4 8L0 4h8z"/></svg>');
-}
-
-select:focus {
-	outline: none;
-}
-
-.info {
+.crew-card__head {
 	display: flex;
-	place-items: center;
-	border-radius: 5px;
+	align-items: center;
+	gap: var(--space-2);
 }
 
-.autofill {
-	position: absolute;
-	display: none;
-	width: 220px;
-	background-color: white;
-	color: black;
-	margin-top: 34px;
-	border-radius: 0 0 5px 5px;
-	text-align: right;
-	align-self: flex-end;
-	font-style: italic;
+input.crew-name {
+	flex: 1;
+	font-size: var(--fs-lg);
+	font-weight: 700;
 }
 
-.autofill ul {
-	list-style-type: none;
-	padding: 0;
+.crew-card__total {
+	flex: none;
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	white-space: nowrap;
+}
+
+.crew-card__total-value {
+	color: var(--text);
+	font-size: var(--fs-lg);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+/* The member playing now: Melee's player editor plus their stocks */
+.crew-card__now {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-2);
+	border-radius: var(--radius);
+	background-color: color-mix(in srgb, var(--team) 12%, transparent);
+}
+
+.crew-card__label,
+.roster__title {
+	color: var(--team);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.crew-card__now-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.crew-card .stepper input.score {
+	min-width: 48px;
+	min-height: var(--control);
+	font-size: var(--fs-xl);
+}
+
+.next-player {
+	margin-left: auto;
+}
+
+/* ---------- Members and reserves ---------- */
+
+.roster {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.roster__head {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+}
+
+.roster__count {
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.roster__hint {
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+}
+
+.roster__list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
 	margin: 0;
-}
-
-.autofill ul li {
-	padding: 5px;
-}
-
-.autofill ul li:hover {
-	background: #DDD;
-	border-radius: 5px;
-}
-
-.name-container {
-	display: flex;
-	flex-direction: column;
-}
-
-.column {
-	display: flex;
-	align-items: center;
-	flex-direction: column;
-}
-
-.icon {
-	width: 2em;
-	height: 2em;
-	margin: 10px;
-}
-
-.clip {
-	width: 30px;
-}
-
-#ffmpeg-clip {
-	width: 50px;
-	height: 50px;
 	padding: 0;
+	list-style: none;
 }
 
-.score.change::-webkit-inner-spin-button, 
-.score.change::-webkit-outer-spin-button { 
-  -webkit-appearance: none; 
+.roster__list:empty {
+	display: none;
 }
 
-.score.change {
-	-moz-appearance: textfield;
+.roster__add {
+	align-self: flex-start;
 }
 
-.column.changer {
-	margin-left: -38px;
-	gap: 5px;
+/* play | icon | tag | stocks shown | stocks stepper | remove */
+.member {
+	display: grid;
+	grid-template-columns: var(--control-sm) 24px minmax(0, 1fr) auto auto var(--control-sm);
+	align-items: center;
+	gap: var(--space-2);
+	padding: 2px var(--space-1);
+	border-left: 3px solid transparent;
+	border-radius: var(--radius-sm);
+	background-color: color-mix(in srgb, var(--surface) 45%, transparent);
+	transition: background-color var(--ease), opacity var(--ease);
 }
 
-button.score-changer {
-	height: 30px;
+.member input[type="text"],
+.member select {
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
+	font-size: var(--fs-sm);
+}
+
+.member.is-active {
+	border-left-color: var(--team);
+	background-color: color-mix(in srgb, var(--team) 22%, transparent);
+}
+
+.member.is-active .member__name {
+	font-weight: 700;
+}
+
+/* Eliminated: faded and struck through, still editable */
+.member.is-out {
+	opacity: 0.55;
+}
+
+.member.is-out .member__name {
+	text-decoration: line-through;
+}
+
+.member__play {
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+}
+
+.member.is-active .member__play {
+	background-color: var(--team);
+	color: var(--text-on-status);
+}
+
+.member__icon {
 	width: 24px;
-	padding: 0;
-	box-shadow: none;
-	font-size: 18px;
+	height: 24px;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	transition: background-color var(--ease);
 }
 
-.startgg.bottom.button:focus,
-button:disabled {
-	background-color: rgb(170, 170, 170) !important;
-	border-bottom: 3px solid rgb(153, 153, 153) !important;
+.member__icon:hover {
+	background-color: var(--border);
 }
 
-.label {
-	text-align: center;
-	padding: 5px 0;
-	border-radius: 5px;
-	font-size: 18px;
-	color: #FFF;
+.member__icon:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
 }
 
-#top-label {
-	background-color: var(--element-bg-color);
-	padding: 5px 20px;
+.member__icon.is-dirty,
+.member__play.is-dirty {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
 }
 
-/* HEADER */
+/* Pips and "Out" share a column: one or the other shows */
+.member__pips,
+.member__out {
+	grid-column: 4;
+	grid-row: 1;
+	justify-self: end;
+}
 
-#header {
+.member__pips {
 	display: flex;
-	flex-direction: row;
-	height: 70px;
-	gap: 0.5em;
+	gap: 1px;
 }
 
-.info.actual,
-.data.actual {
-	padding: 0.5em;
-	display: flex;
-	align-items: center;
-    justify-content: center;
-	background-color: var(--element-bg-color);
-	border-radius: 5px;
-	gap: 0.5em;
-}
-
-.data-text.actual {
-	padding: 5px 5px 5px 5px;
-	font-size: 14px;
-	height: 12px;
-	color: #fff;
-	background-color: #444;
-	text-align: center;
-}
-
-#round-actual {
-	width: 132px;
-}
-
-#best-of-actual {
-	width: 40px;
-}
-
-.name-container.actual {
-	padding: 5px;
-}
-
-.name.actual {
-	height: 18px;
-	font-size: 20px;
-	padding: 2px 10px 2px 10px;
-	margin: 3px 0px 3px 0px;
-	appearance: none;
-	-webkit-appearance: none;
-	display: inline-block;
-	background: #444444;
-	color: #fff;
-	width: 160px;
-	border: none;
-	border-radius: 5px;
-}
-
-.name.actual.left {
-	text-align: right;
-}
-
-.name.actual.right {
-	text-align: left;
-}
-
-.column.stock {
-	gap: 8px;
-}
-
-.stock-icon {
+.member__pips img {
+	width: 14px;
+	height: 14px;
 	image-rendering: pixelated;
 }
 
-.stock-icon.actual {
-	width: 24px;
-	height: 24px;
+.member__pips img.is-lost {
+	opacity: 0.2;
+	filter: grayscale(1);
+}
+
+.member__out {
+	display: none;
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.member.is-out .member__pips {
+	visibility: hidden;
+}
+
+.member.is-out .member__out {
+	display: block;
+}
+
+/* A small stepper like Melee's score, sized to a row */
+.member__stocks {
+	grid-column: 5;
+	display: flex;
+	align-items: stretch;
+	height: var(--control-sm);
+	border-radius: var(--radius-sm);
+	background-color: var(--field-bg);
+	box-shadow: inset 0 -2px 0 var(--field-border);
+}
+
+.member__stocks input[type="number"] {
+	width: 3ch;
+	min-height: 0;
+	padding: 0;
+	border-radius: 0;
+	background-color: transparent;
+	box-shadow: none;
+	font-size: var(--fs-sm);
+	font-weight: 600;
 	text-align: center;
+	font-variant-numeric: tabular-nums;
 }
 
-.score.actual {
-	font-size: 32px;
-	width: 44px;
-	height: 40px;
-	margin: 0px 5px 0px 5px;
-	padding: 5px 5px;
-	appearance: none;
-	-webkit-appearance: none;
-	display: inline-block;
-	background: #444444;
-	color: #fff;
-	border: none;
+.member__stocks input.is-dirty {
+	box-shadow: inset 0 -3px 0 var(--accent);
 }
 
-.character-container.actual {
-	display: flex;
-}
-
-input.startgg.display {
-	display: none;
-	background-color: #fff;
-	color: var(--element-bg-color);
-	font-size: 11px;
-	height: 16px;
-	width: 80px;
-	padding: 2px;
-	margin: 2px 10px;
-	text-align: left;
-}
-
-/* MAIN */
-
-#main {
-	display: flex;
-	flex-direction: row;
-	color: #323232;
-	gap: 10px;
-}
-
-#left-wrapper {
-	display: flex;
-	flex-direction: column;
-	gap: 0.5em;
-	min-width: 750px;
-}
-
-#p1-info-change {
-	background-color: #442222;
-}
-
-#p2-info-change {
-	background-color: #222244;
-}
-
-.info.change {
-	flex-direction: row;
-	justify-content: center;
-	border-radius: 5px;
-	gap: 10px;
-	padding: 10px;
-}
-
-.player.info.wrapper {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	align-items: center;
-	gap: 5px;
-}
-
-.player.info.row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-	gap: 5px;
-}
-
-.player.header.row {
-	display: flex;
-	align-items: flex-end;
-	justify-content: flex-end;
-	flex-direction: row;
-	width: 100%;
-}
-
-#swap-group {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-	width: calc(300px + 2em);
-	gap: 1em;
-}
-
-#swap-all, #swap-chars {
-	opacity: 0;
-}
-
-.swap {
-	font-size: 20px;
-	color: #323232;
-	background-color: #FFF;
-	border: none;
-	border-bottom: 3px solid #AAA;
-	height: 39px;
-	width: 30px
-}
-
-.swap:hover {
-	background-color: #CCC;
-}
-
-.database.wrapper {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: flex-start;
-	gap: 20px;
-}
-
-button.database {
-	width: 30px;
-	padding: 2px;
-	text-align: center;
-}
-
-.slug-container {
-	display: flex;
-	flex-direction: column;
-	gap: 20px;
-}
-
-input.slug {
-	width: 60px;
-	padding: 5px;
-	font-size: 13px;
-}
-
-.name-container {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-}
-
-.pronouns.wrapper {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: flex-start;
-	gap: 20px;
-}
-
-input.prefix {
-	width: 90px;
-	padding: 2px 5px;
-	text-align: right;
-	font-size: 13px;
-}
-
-input.pronouns {
-	width: 70px;
-	padding: 5px;
-	text-align: right;
-	font-size: 13px;
-}
-
-.flag.wrapper {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: flex-start;
-	gap: 10px;
-}
-
-/* Country picker (flagpicker.css) */
-.flag-picker {
-	--flag-picker-width: 60px;
-	--flag-picker-height: 40px;
-}
-
-.row {
-	display: flex;
-	flex-direction: row;
-	border-radius: 5px;
-	align-items: center;
-}
-
-.name.change {
-	height: 32px;
-	font-size: 24px;
-	padding: 2px 10px 2px 10px;
-	appearance: none;
-	-webkit-appearance: none;
-	display: inline-block;
-	background: #fff;
-	color: #323232;
-	width: 200px;
-	border: none;
-	border-radius: 5px;
-	text-align: right;
-}
-
-.csp.change {
-	width: 68px;
-	height: 93px;
-	border-radius: 5px;
-}
-
-.score {
-	font-size: 50px;
-	width: 55px;
-	text-align: center;
-	border-radius: 5px;
-}
-
-.score.change {
-    padding-right: 32px !important;
-}
-
-.swap-sides {
-	font-size: 14px;
-	color: #323232;
-	background-color: #FFF;
-	border: none;
-	border-bottom: 3px solid #AAA;
-	height: 39px;
-}
-
-.swap-sides:hover {
-	background-color: #CCC;
-}
-
-#middle-row {
-	justify-content: center;
-	gap: 5em;
-}
-
-/* Seating */
-
-#seat-wrapper {
-	justify-content: center;
-	align-items: center;
-	gap: 0.5em;
-	background-color: var(--element-bg-color);
-	height: 90px;
-}
-
-.seat {
-	background-color: #674467;
-	padding: 5px;
-	border-radius: 5px;
-	gap: 0.2em;
-	width: 110px;
-}
-
-.seat>.name {
-	height: 18px;
-}
-
-.seat>span {
-	color: #FFF;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: clip;
-	max-width: 130px;
-}
-
-.seat>.header>span {
-	color: #FFF;
-}
-
-.seat-changer {
-	padding: 3px;
-	width: 50px;
-	line-height: 12px;
-	font-size: 12px;
-}
-
-.seat-changer.side {
-	width: 30px;
-}
-
-#seat-reset {
-	width: 30px;
-	height: 30px;
-	padding: 3px 0 0 0;
-}
-
-/* Bottom submit */
-
-#data-wrapper {
-	justify-content: center;
-	align-items: center;
-	background-color: var(--element-bg-color);
-	gap: 0.5em;
-}
-
-#data-wrapper input {
-	width: 130px;
-	height: 18px;
-	font-size: 14px;
-}
-
-.best-of {
-	font-size: 14px;
-	border: none;
-	height: 39px;
-	width: 90px;
-}
-
-.update {
-	font-size: 16px;
-	padding: 12px 0px;
-	margin: 5px 5px 5px 5px;
-	color: #323232;
-	background-color: #CBFFC7;
-	border: none;
-	border-bottom: 3px solid #64B55E;
-}
-
-.update:hover {
-	background-color: #A3FF9C;
-
-}
-
-/* CASTERS */
-
-#caster-wrapper {
-	align-items: center;
-	background-color: var(--element-bg-color);
-	border-radius: 5px;
-	gap: 0.5em;
-}
-
-#caster-icon {
-	float: left;
-}
-
-.caster.row {
-	display: flex;
-	flex-direction: row;
-	justify-content: center;
-	align-items: center;
-	gap: 0.5em;
-	margin-right: 1em;
-}
-
-input.caster {
-	height: 18px;
-	font-size: 14px;
-}
-
-.caster-name {
-	width: 140px;
-}
-
-.caster>.pronouns {
-	text-align: left;
-	font-size: 13px;
-}
-
-/* OBS */
-
-#obs-wrapper {
-	display: none;
-	align-items: center;
-	background-color: var(--element-bg-color);
-	border-radius: 5px;
-}
-
-#scene-box {
-	display: flex;
-	align-items: center;
-	text-align: center;
-}
-
-#obs-wrapper input,
-#obs-wrapper button {
-	margin: 10px;
-}
-
-/* start.gg */
-
-#startgg-wrapper {
-	display: flex;
-	align-items: center;
-	background-color: var(--element-bg-color);
-	border-radius: 5px;
-	gap: 0.5em;
-}
-
-#tournament-slug {
-	width: 120px;
-	height: 15px;
-}
-
-#tournament-slug-submit {
-	display: none;
-}
-
-.startgg-submit.column {
-	margin: 5px 0;
-	gap: 4px;
-}
-
-.startgg.bottom.button {
-	height: 25px;
-	width: 80px;
-	padding: 3px 3px 2px 3px;
-}
-
-#get-sets {
-	display: none;
-}
-
-.startgg.input.c {
-	display: none;
-	width: 120px;
-	height: 35px;
-	padding: 5px 10px 5px 10px;
-	font-size: 14px;
-}
-
-#phase-groups {
-	width: 100px;
-}
-
-/* Recorded sets */
-
-.timecode-wrapper {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-}
-
-.timecode {
-	max-width: 50%;
-	margin: 5px;
-}
-
-.timecode.button {
-	height: 26px;
-	padding: 3px;
-	max-width: 25%;
-	margin: 5px;
-}
-
-#tournament-wrapper {
-	gap: 0.5em;
-}
-
-#set-update {
-	padding: 3px;
-}
-
-#display-set-results {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	background-color: #888;
-	padding: 5px;
-	border-radius: 5px;
-}
-
-.startgg.entrant.swap {
-	font-size: 10px;
-	padding: 2px;
-	height: 25px;
-	width: 25px;
-}
-
-#submit-startgg-set {
-	margin: 5px;
-	padding: 3px;
-	width: 120px;
-}
-
-span.stage {
-	text-align: center;
-	display: inline-block;
-	width: 2.5em;
-}
-
-.stock-icon.dark {
-	filter: opacity(15%)
-}
-
-/* Right wrapper stuff */
-
-#right-wrapper {
-	display: flex;
-	flex-direction: column;
-	min-width: 320px;
-	gap: 0.5em;
-	border-radius: 5px;
-	background-color: var(--element-bg-color);
-	padding: 5px;
-	color: #FFF;
-}
-
-#startgg-banner-wrapper {
-	display: flex;
-	flex-direction: row;
-	gap: 0.5em;
-}
-
-#startgg-input-wrapper {
-	gap: 0.5em;
-	width: 220px;
-	align-items: center;
-}
-#startgg-input-wrapper>.row {
-	gap: 0.5em
-}
-
-#tournament-slug {
-	width: 110px;
-	height: 15px;
-}
-
-#tournament-slug-submit {
-	display: none;
-}
-
-.startgg-submit.column {
-	margin: 5px 0;
-	gap: 4px;
-}
-
-.startgg.bottom.button {
-	height: 35px;
-	width: 35px;
-	padding: 3px 3px 2px 3px;
-	font-size: 18px;
-}
-
-#bracket-icon {
+.member__step {
 	width: 22px;
-	height: 22px;
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	color: var(--field-text);
+	font-weight: 600;
+	cursor: pointer;
 }
 
-#get-sets {
-	display: none;
-	width: 100%;
-	height: 19px;
-	font-size: 11px;
-	padding: 0px;
+.member__step:first-child {
+	border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 
-.startgg.input.c {
-	display: none;
-	width: 105px;
-	height: 30px;
-	padding: 3px 8px 3px 8px;
-	font-size: 13px;
+.member__step:last-child {
+	border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 
-#events {
-	width: 115px;
+.member__step:hover {
+	background-color: var(--field-bg-hover);
 }
 
-#phases {
-	width: 95px;
+.member__step:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
 }
 
-#phase-groups {
-	width: 100px;
+.member__remove {
+	grid-column: 6;
+	color: var(--subtle);
 }
 
-/* start.gg load result (flashState in common.js) */
-#startgg-banner-wrapper button[data-state="err"] {
-	background-color: var(--err);
-	color: var(--text-on-status);
+.member__remove:not(:disabled):hover {
+	color: var(--err);
 }
 
-#startgg-banner-wrapper button[data-state="warn"] {
-	background-color: var(--warn);
-	color: var(--text-on-status);
+/* Reserves: no play button or stocks, a "Sub in for…" menu instead */
+.member--reserve {
+	grid-template-columns: var(--control-sm) 24px minmax(0, 1fr) minmax(0, 9em) var(--control-sm);
+	background-color: transparent;
+	border: 1px dashed var(--border);
+	border-left-width: 3px;
 }
 
-#tournament-image[hidden] {
-	display: none;
+.member--reserve .member__icon {
+	grid-column: 2;
 }
 
-#tournament-image {
-	width: 100px;
-	height: 100px;
-	border-radius: 10px;
+.member--reserve .member__remove {
+	grid-column: 5;
 }
 
-.load {
-	padding: 4px 4px;
-	margin: 5px;
-	width: auto;
-	background-color: #FFF;
-	border: none;
-	border-bottom: 2px solid #AAA;
-}
+/* ---------- On-stream strip ---------- */
 
-.load:hover {
-	background-color: #CCC;
-}
-
-.scene:hover {
-	background-color: #CCC;
-}
-
-#pages {
-	display: flex;
-	flex-direction: row;
-	justify-content: center;
-}
-
-#pages button {
-	height: 25px;
-	width: 40px;
-	padding: 2px;
-	margin: 0 10px;
-}
-
-#page-left {
-	display: none;
-}
-
-#page-right {
-	display: none;
-}
-
-.set {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	justify-content: center;
-	min-height: 74px;
-	background-color: var(--startgg-set-bg-color);
-	border-radius: 5px;
-	padding: 5px;
-}
-
-.set.wrapper {
-	display: flex;
-	padding: 0px;
+.live-crew {
+	max-width: 100%;
 	overflow: hidden;
-}
-
-.set.wrapper.left {
-	width: 188px;
-	flex-direction: column;
-}
-
-#set1,
-#set2,
-#set3,
-#set4,
-#set5 {
-	display: none;
-}
-
-.startgg.name {
-	text-align: center;
-	font-size: 14px;
-	width: 100%;
-	overflow: hidden;
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
 	text-overflow: ellipsis;
+	text-transform: uppercase;
+	white-space: nowrap;
 }
 
-.startgg.name.vs {
-	color: #AAA;
-	font-size: 12px;
+.live-name:empty {
+	display: none;
 }
 
-.startgg.name.display {
-	width: 120px;
-}
+/* ---------- Compact ---------- */
 
-.startgg.name.display.left {
-	text-align: right;
-}
+@container page (max-width: 560px) {
+	.member__pips {
+		display: none;
+	}
 
-.startgg.name.display.right {
-	text-align: left;
-}
-
-#startgg-names {
-	gap: 0.5em;
-}
-
-.startgg.round {
-	width: 60px;
-	text-align: center;
-	font-size: 12px;
-}
-
-.startgg.button {
-	height: 30px;
-	width: 50px;
-	padding: 2px;
-	font-size: 10px;
-}
-
-.red-colour {
-	color: rgb(136, 34, 34);
-	background-color: rgb(245, 98, 98);
-	border-bottom: 2px solid rgb(68, 34, 34)!important;
-}
-
-.blue-colour {
-	color: rgb(34, 34, 136);
-	background-color: rgb(98, 98, 245);
-	border-bottom: 2px solid rgb(34, 34, 68)!important;
-}
-
-.green-colour {
-	color: rgb(34, 136, 34);
-	background-color: rgb(98, 245, 98);
-	border-bottom: 2px solid rgb(34, 68, 34)!important;
-}
-
-/* Crew stuff */
-
-.crew.column {
-    gap: 2px;
-}
-
-.crew.row {
-    gap: 4px;
-}
-
-.crew.row.hidden {
-    display: none;
-}
-
-input.crew[type=text] {
-    height: 10px;
-    padding: 5px;
-    width: 100px;
-}
-
-.crew.name {
-	width: 164px!important;
-	height: 16px!important;
-	font-size: 14px!important;
-	margin-bottom: 3px;
-}
-
-.load-crew {
-    font-size: 9px;
-    padding: 0px;
-    width: 40px;
-    height: 20px;
-}
-
-.toggle-crew {
-    font-size: 9px;
-    padding: 0px;
-    width: 20px;
-    height: 20px;
-	background-color: #CBFFC7;
-	border: none;
-	border-bottom: 3px solid #64B55E;
-}
-
-.toggle-crew.defeated {
-	background-color: #FF9999;
-	border: none;
-	border-bottom: 3px solid #AA4444;
+	.next-player {
+		margin-left: 0;
+	}
 }

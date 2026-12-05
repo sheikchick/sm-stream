@@ -179,73 +179,45 @@ const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 		});
 })
 
-/* GET AND LOAD SETS FROM THE STREAMQUEUE */
-// button: the load button that was clicked. Flashes red if the tournament
-// can't be loaded, orange if it has no stream queue.
-function getStreamQueues(button = null) {
-	tournamentSlug = extractSlug($("#tournament-slug").val())
-	startggQuery(`
-            query StreamQueueOnTournament($tourneySlug: String!) {
-                tournament(slug: $tourneySlug) {
-                    id
-                    name
-					images {
-						type
-						url
+/*
+	Entrant fields for a set's slots. A crews set returns about 100 objects
+	with these (a singles set about 14), and start.gg refuses any request
+	returning more than 1000, so set lists are fetched in pages (getSets).
+	Reserves ("alternates") are matched to participants by id.
+*/
+const SET_SLOTS_FIELDS = `
+	slots {
+		entrant {
+			id
+			name
+			team {
+				members {
+					isAlternate
+					participant {
+						id
 					}
-                    streamQueue {
-                        stream {
-                            streamSource
-                            streamName
-                        }
-                    }
-                }
-            }
-			`, {
-				tourneySlug: tournamentSlug
-			})
-		.then((result) => {
-			$("#streams").hide()
-			$("#events").hide()
-			$("#phases").hide()
-			$("#phase-groups").hide()
-			$("#get-sets").hide()
-			$("#streams").empty()
-			if (result?.data?.tournament == null) {
-				setTournamentImage(null)
-				flashState(button, "err")
-				return
-			}
-			//set image
-			image = result.data.tournament.images.find((el) => {
-				return el.type === "profile";
-			})
-			setTournamentImage(image?.url)
-			tournamentName = result.data.tournament.name
-			streamQueue = result.data.tournament.streamQueue || []
-			if (streamQueue.length === 0) {
-				flashState(button, "warn")
-			} else if (streamQueue.length === 1) {
-				getStreamQueue(tournamentSlug, streamQueue[0].stream.streamName)
-			} else {
-				$("#streams").append(new Option("Select...", 0));
-				for (let stream of streamQueue) {
-					streamOption = new Option(stream.stream["streamName"], stream.stream["streamName"], false, false);
-					$("#streams").append(streamOption);
-					$("#streams").attr("tournament-slug", tournamentSlug)
-					$("#streams").show()
 				}
 			}
-		})
-		.catch((error) => {
-			console.error("getStreamQueues:", error)
-			flashState(button, "err")
-		});
-}
+			participants {
+				id
+				prefix
+				gamerTag
+				user {
+					discriminator
+					genderPronoun
+					location {
+						country
+					}
+				}
+			}
+		}
+	}`
+
+const isComplexityError = (result) => result?.errors?.some((e) => /complexity is too high/i.test(e.message || ""))
 
 /* GET AND LOAD SETS FROM THE STREAMQUEUE */
+// A stream queue can't be paged; it is short enough in practice
 function getStreamQueue(tournamentSlug, streamName) {
-	console.log("getStreamQueue")
 	tournamentSlug ? "" : tournamentSlug = $("#streams").attr("tournament-slug")
 	streamName ? "" : streamName = $("#streams :selected").val()
 	startggQuery(`
@@ -268,34 +240,7 @@ function getStreamQueue(tournamentSlug, streamName) {
 									name
 								}
 							}
-                            slots {
-                                entrant {
-                                    id
-									name
-									team {
-										members {
-											isAlternate
-											participant {
-												gamerTag
-												user {
-													discriminator
-												}
-											}
-										}
-									}
-                                    participants {
-										prefix
-                                        gamerTag
-                                        user {
-											discriminator
-                                            genderPronoun
-											location {
-												country
-											}
-                                        }
-                                    }
-                                }
-                            }
+							${SET_SLOTS_FIELDS}
                         }
                     }
                 }
@@ -304,25 +249,42 @@ function getStreamQueue(tournamentSlug, streamName) {
 				tourneySlug: tournamentSlug
 			})
 		.then((result) => {
+			const queue = result?.data?.tournament?.streamQueue?.find((element) => (element.stream.streamName === streamName))
+			if (!queue) {
+				throw new Error(result?.errors?.[0]?.message || "Stream queue not found")
+			}
 			sets = []
-			streamQueue = result.data.tournament.streamQueue.find((element) => (element.stream.streamName === streamName))
-			for (let set of streamQueue.sets) {
-				matchRound = set.phaseGroup["bracketType"] == "ROUND_ROBIN"
-					? set.phaseGroup["phase"]["name"] + " " + set.phaseGroup["displayIdentifier"]
-					: set["fullRoundText"]
-				sets.push(constructSetObject(set, matchRound))
+			for (let set of queue.sets) {
+				let newSet = constructSetObject(set, setRound(set, set.phaseGroup))
+				if (newSet !== null) {
+					sets.push(newSet)
+				}
 			}
 			setPage = 0;
 			showSets(true, false);
+		})
+		.catch((error) => {
+			console.error("getStreamQueue:", error)
+			flashState("#load-sets", "err")
 		});
 }
 
+/** Round robin sets are named after their pool, others by their round */
+const setRound = (set, phaseGroup) => phaseGroup?.bracketType === "ROUND_ROBIN"
+	? `${phaseGroup.phase.name} ${phaseGroup.displayIdentifier}`
+	: set.fullRoundText
 
 /* GET AND LOAD SETS FOR A GIVEN PHASEGROUP */
-function getSets(stateArray, hideEmpty, showButtons) {
-	phaseGroup = $("#phases :selected").val();
-	console.log(phaseGroup)
-	startggQuery(`
+// Every page is fetched, so the list is complete. The page size starts at
+// SETS_PER_PAGE and is halved whenever start.gg says a page is too big.
+const SETS_PER_PAGE = 40
+let getSetsToken = 0
+
+async function getSets(stateArray, hideEmpty, showButtons) {
+	const token = ++getSetsToken
+	const button = $("#get-sets")
+	const pgID = $("#phases :selected").val();
+	const query = `
 				query GetSets($pgID:ID!, $page:Int!, $perPage:Int!) {
 					phaseGroup(id:$pgID) {
 						bracketType
@@ -339,69 +301,56 @@ function getSets(stateArray, hideEmpty, showButtons) {
 								state: ${stateArray}
 							}
 						) {
+							pageInfo {
+								totalPages
+							}
 							nodes {
 								id
 								fullRoundText
-								phaseGroup {
-									bracketType
-									displayIdentifier
-									phase {
-										name
-									}
-								}
-								slots {
-									entrant {
-										id
-										name
-										team {
-											members {
-												isAlternate
-												participant {
-													gamerTag
-													user {
-														discriminator
-													}
-												}
-											}
-										}
-										participants {
-											prefix
-											gamerTag
-											user {
-												discriminator
-												genderPronoun
-												location {
-													country
-												}
-											}
-										}
-									}
-								}
+								${SET_SLOTS_FIELDS}
 							}
 						}
 					}
 				}
-			`, {
-				pgID: phaseGroup,	//phasegroupID
-				page: 1,
-				perPage: 80
-			})
-		.then((result) => {
-			console.log(result)
-			sets = []
-			phaseGroup = result["data"]["phaseGroup"]
-			for (let set of phaseGroup["sets"]["nodes"]) {
-				matchRound = phaseGroup["bracketType"] == "ROUND_ROBIN"
-					? phaseGroup["phase"]["name"] + " " + phaseGroup["displayIdentifier"]
-					: set["fullRoundText"]
-				let newSet = constructSetObject(set, matchRound)
-				if (newSet !== null) {
-					sets.push(newSet)
-				}
+			`
+	flashState(button, "busy", 0)
+	try {
+		let perPage = SETS_PER_PAGE
+		let fetched = []
+		let phaseGroup
+		for (let page = 1, totalPages = 1; page <= totalPages;) {
+			const result = await startggQuery(query, { pgID, page, perPage })
+			if (token !== getSetsToken) {
+				return // a newer Get sets replaced this one
 			}
-			setPage = 0;
-			showSets(true, showButtons);
-		});
+			if (isComplexityError(result) && perPage > 1) {
+				// Too much for one request: start again with smaller pages
+				perPage = Math.floor(perPage / 2)
+				fetched = []
+				page = 1
+				continue
+			}
+			phaseGroup = result?.data?.phaseGroup
+			if (!phaseGroup) {
+				throw new Error(result?.errors?.[0]?.message || "Phase group not found")
+			}
+			fetched.push(...phaseGroup.sets.nodes)
+			totalPages = phaseGroup.sets.pageInfo?.totalPages || 1
+			page++
+		}
+		sets = fetched
+			.map((set) => constructSetObject(set, setRound(set, phaseGroup)))
+			.filter((set) => set !== null)
+		setPage = 0;
+		showSets(true, showButtons);
+		flashState(button, sets.length ? "" : "warn")
+	} catch (error) {
+		if (token !== getSetsToken) {
+			return
+		}
+		console.error("getSets:", error)
+		flashState(button, "err")
+	}
 }
 
 function constructPlayer(participant) {
@@ -424,23 +373,20 @@ function constructSetObject(set, matchRound) {
 		let team1 = set["slots"][0]
 		let team2 = set["slots"][1]
 
-		//TEAM 1
-		let p1Data = []
-		for (let participant of team1.entrant.participants) {
-			let isAlternate = team1.entrant.team?.members?.find((e) => {
-				return e.isAlternate && (e.participant.user.discriminator === participant.user.discriminator)
-			})
-			isAlternate || p1Data.push(constructPlayer(participant))
+		// Split each entrant into players and reserves (start.gg "alternates", e.g. crew reserves)
+		const splitEntrant = (entrant) => {
+			let players = []
+			let reserves = []
+			for (let participant of entrant.participants) {
+				let isAlternate = entrant.team?.members?.some((e) => {
+					return e.isAlternate && e.participant?.id === participant.id
+				})
+				;(isAlternate ? reserves : players).push(constructPlayer(participant))
+			}
+			return [players, reserves]
 		}
-
-		//TEAM 2
-		let p2Data = []
-		for (let participant of team2.entrant.participants) {
-			let isAlternate = team2.entrant.team?.members?.find((e) => {
-				return e.isAlternate && (e.participant.user.discriminator === participant.user.discriminator)
-			})
-			isAlternate || p2Data.push(constructPlayer(participant))
-		}
+		let [p1Data, p1Reserves] = splitEntrant(team1.entrant)
+		let [p2Data, p2Reserves] = splitEntrant(team2.entrant)
 
 		let matchData = {
 			"id": set["id"],
@@ -449,12 +395,14 @@ function constructSetObject(set, matchRound) {
 			"player1": {
 				"entrantId": team1["entrant"]["id"],
 				"teamName": team1["entrant"]["name"],
-				"data": p1Data
+				"data": p1Data,
+				"reserves": p1Reserves
 			},
 			"player2": {
 				"entrantId": team2["entrant"]["id"],
 				"teamName": team2["entrant"]["name"],
-				"data": p2Data
+				"data": p2Data,
+				"reserves": p2Reserves
 			}
 		}
 		console.log(matchData)
@@ -560,8 +508,11 @@ function findStartGGSet(fullRoundTextFilter = "") {
 		flash("warn", "No event")
 		return
 	}
-	playerSlugs = [$("#p1-slug").val(), $("#p2-slug").val()]
-	if (isDoubles) {
+	// A page can define currentPlayerSlugs() (Crews does); otherwise use the Melee page's fields
+	playerSlugs = typeof currentPlayerSlugs === "function"
+		? currentPlayerSlugs()
+		: [$("#p1-slug").val(), $("#p2-slug").val()]
+	if (isDoubles && typeof currentPlayerSlugs !== "function") {
 		playerSlugs.push($("#p1d-slug").val())
 		playerSlugs.push($("#p2d-slug").val())
 	}
