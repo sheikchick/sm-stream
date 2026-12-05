@@ -443,28 +443,10 @@ input.pronouns {
 	gap: 10px;
 }
 
-select.flag {
-	font-size: 28px;
-	width: 45px;
-	padding: 0 5px;
-	text-align: left;
-	background: white;
-	color: #FFF;
-	border: none;
-	font-family: sans-serif, 'Noto Color Emoji', 'Noto Color Emoji COLRv1';
-}
-
-select.flag:hover {
-	cursor: pointer;
-}
-
-select.flag>optgroup {
-	font-size: 15px;
-	color: #323232;
-	font-weight: 500;
-	font-style: normal;
-	margin-top: -200px;
-	background-color: #ffdbdb;
+/* Country picker (flagpicker.css) */
+.flag-picker {
+	--flag-picker-width: 60px;
+	--flag-picker-height: 40px;
 }
 
 .row {
@@ -856,6 +838,21 @@ span.stage {
 
 #phase-groups {
 	width: 100px;
+}
+
+/* start.gg load result (flashState in common.js) */
+#startgg-banner-wrapper button[data-state="err"] {
+	background-color: var(--err);
+	color: var(--text-on-status);
+}
+
+#startgg-banner-wrapper button[data-state="warn"] {
+	background-color: var(--warn);
+	color: var(--text-on-status);
+}
+
+#tournament-image[hidden] {
+	display: none;
 }
 
 #tournament-image {

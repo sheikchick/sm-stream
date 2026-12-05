@@ -1,8 +1,10 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en" data-theme="default">
 
 <head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>sm-stream - Melee GUI</title>
 	<script src="scripts/jquery-3.4.1.min.js"></script>
 	<script src="scripts/gsap.min.js"></script>
@@ -16,6 +18,7 @@
 	<script src="scripts/startgg.js"></script>
 	<script src="scripts/startggutils.js"></script>
 	<script src="scripts/flags.js"></script>
+	<script src="scripts/flagpicker.js"></script>
 
 	<script src="scripts/obs-ws.min.js"></script>
 
@@ -31,18 +34,25 @@
 		var hideSwapAll = {{ hideSwapAll }}
 		var isHandwarmers = {{ isHandwarmers }}
 	</script>
-	<link rel="stylesheet" type="text/css" href="css/common.css">
-	<link rel="stylesheet" type="text/css" href="css/overlay.css">
+	<link rel="stylesheet" type="text/css" href="css/fonts.css">
+	<link rel="stylesheet" type="text/css" href="css/tokens.css">
+	<link rel="stylesheet" type="text/css" href="css/themes/default.css">
+	<link rel="stylesheet" type="text/css" href="css/melee.css">
+	<link rel="stylesheet" type="text/css" href="css/flagpicker.css">
 	<link rel="icon" href="favicon.ico">
 </head>
 
 <body>
 	{{> footer}}
-	<div id="main">
-		{{> overlayConfigure}}
-		{{> startgg}}
+	<div class="page">
+		<div id="main" data-tab="match" data-mode="singles">
+			{{> overlayConfigure}}
+			{{> startgg}}
+		</div>
 	</div>
 	<div id="characterSelect">
 		{{> characterChangeMelee}}
 	</div>
 </body>
+
+</html>

@@ -1,0 +1,198 @@
+/*
+	Country picker (scripts/flagpicker.js). Colours come from the theme tokens
+	only. Pages can resize the button with --flag-picker-width and
+	--flag-picker-height.
+*/
+
+/* The real <select> stays as the source of truth but is never shown */
+select.flag[hidden] {
+	display: none !important;
+}
+
+.flag-picker {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-1);
+	width: var(--flag-picker-width, 3.6em);
+	height: var(--flag-picker-height, var(--control));
+	min-height: 0;
+	margin: 0;
+	padding: 0 var(--space-2);
+	border: 0;
+	border-radius: var(--radius);
+	background-color: var(--field-bg);
+	color: var(--field-text);
+	box-shadow: inset 0 -2px 0 var(--field-border);
+	font: inherit;
+	letter-spacing: normal;
+	line-height: 1;
+	cursor: pointer;
+	transition: background-color var(--ease), box-shadow var(--ease);
+}
+
+.flag-picker:hover,
+.flag-picker[aria-expanded="true"] {
+	background-color: var(--field-bg-hover);
+}
+
+.flag-picker:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
+.flag-picker:disabled {
+	opacity: 0.5;
+	cursor: default;
+}
+
+.flag-picker__emoji {
+	font-family: var(--font-emoji);
+	font-size: var(--fs-xl);
+	line-height: 1;
+}
+
+.flag-picker.is-empty .flag-picker__emoji {
+	opacity: 0.5;
+}
+
+/* Chevron, drawn with borders so it follows the theme */
+.flag-picker__chevron {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin-top: -3px;
+	border-right: 2px solid currentColor;
+	border-bottom: 2px solid currentColor;
+	transform: rotate(45deg);
+	transition: transform var(--ease);
+}
+
+.flag-picker[aria-expanded="true"] .flag-picker__chevron {
+	margin-top: 3px;
+	transform: rotate(225deg);
+}
+
+/* Not yet sent to the stream (markPendingChanges marks the select) */
+select.flag.is-dirty + .flag-picker {
+	box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+/* ---------- Popover ---------- */
+
+.flag-pop {
+	position: fixed;
+	z-index: 1000;
+	display: flex;
+	flex-direction: column;
+	width: 280px;
+	max-height: 400px;
+	overflow: hidden;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-lg, var(--radius));
+	background-color: var(--surface);
+	color: var(--text);
+	box-shadow: var(--shadow);
+	font-family: var(--font);
+}
+
+.flag-pop[hidden],
+.flag-pop-backdrop[hidden] {
+	display: none;
+}
+
+.flag-pop-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 999;
+	background-color: var(--backdrop);
+}
+
+/* Phones: a sheet near the top, clear of the on-screen keyboard */
+.flag-pop--sheet {
+	top: var(--space-4);
+	left: var(--space-3);
+	right: var(--space-3);
+	width: auto;
+	max-height: min(480px, 70dvh);
+}
+
+.flag-pop__search,
+.flag-pop__search[type="search"] {
+	appearance: none;
+	-webkit-appearance: none;
+	flex: none;
+	width: auto;
+	min-height: var(--control);
+	margin: var(--space-2);
+	padding: 0 var(--space-3);
+	border: 0;
+	border-radius: var(--radius);
+	background-color: var(--field-bg);
+	color: var(--field-text);
+	box-shadow: inset 0 -2px 0 var(--field-border);
+	font: inherit;
+	font-size: var(--fs-md);
+}
+
+.flag-pop__search::placeholder {
+	color: var(--field-placeholder);
+}
+
+.flag-pop__search:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
+.flag-pop__list {
+	flex: 1 1 auto;
+	min-height: 0;
+	margin: 0;
+	padding: 0 var(--space-1) var(--space-2);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	list-style: none;
+}
+
+.flag-pop__group {
+	padding: var(--space-2) var(--space-2) var(--space-1);
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.flag-pop__option {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
+	border-radius: var(--radius);
+	font-size: var(--fs-md);
+	cursor: pointer;
+}
+
+.flag-pop__option.is-active {
+	background-color: var(--surface-3);
+}
+
+.flag-pop__option[aria-selected="true"] {
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.flag-pop__emoji {
+	flex: none;
+	width: 1.5em;
+	font-family: var(--font-emoji);
+	font-size: var(--fs-lg);
+	text-align: center;
+}
+
+.flag-pop__empty {
+	padding: var(--space-3) var(--space-2);
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}

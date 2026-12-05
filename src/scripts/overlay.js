@@ -10,6 +10,10 @@ var isDoubles = false;
 
 var startggSwapped = false;
 
+// Raw /melee.json as last polled; compared with the editor by markPendingChanges()
+var infoRaw;
+var pendingCount = 0;
+
 function isMelee() {
 	return GAME === "melee"
 }
@@ -25,88 +29,30 @@ $(document).ready(function () {
 	hoverListeners();
 	autocompleteListneners();
 	getDBAutocomplete();
+	toggleLiveStrip(localStorage.getItem("liveStripCollapsed") === "1");
+	// Any edit, click or programmatic change re-checks what's unsent
+	$(document).on("input change click", () => setTimeout(markPendingChanges, 0));
 });
 
+/**
+ * Highlight the fields a swap button will change while it's hovered.
+ * The classes are styled in melee.css.
+ */
 function hoverListeners() {
-	$("#swap-info").hover(highlightInfo, clearInfo)
+	const highlight = (cls, $targets) => [
+		() => $targets.addClass(cls),
+		() => $targets.removeClass(cls)
+	]
+	const $cards = $(".team-card")
+	$("#swap-info").hover(...highlight("hl-info", $cards))
 	if (!hideSwapAll) {
-		$("#swap-all, #swap-chars").css("opacity", "1")
-		$("#swap-chars").hover(highlightChars, clearChars)
-		$("#swap-all").hover(() => {
-			highlightInfo()
-			highlightChars()
-		}, () => {
-			clearInfo()
-			clearChars()
-		})
+		$("#swap-chars").hover(...highlight("hl-chars", $cards))
+		$("#swap-all").hover(...highlight("hl-info hl-chars", $cards))
 	} else {
-		$("#swap-chars").css("opacity", 0)
-		$("#swap-chars").prop("disabled", true)
-		$("#swap-all").css("opacity", 0)
-		$("#swap-all").prop("disabled", true)
+		$("#swap-all, #swap-chars").prop("hidden", true).prop("disabled", true)
 	}
-	$("#team1-swap").hover(() => {
-		gsap.to($("input.slug.change.left"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("input.pronouns.change.left"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("select.flag.change.left"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("input.name.change.left"), { "background-color": "#FFFFCC", duration: 0.2 })
-	}, () => {
-		gsap.to($("input.slug.change.left"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("input.pronouns.change.left"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("select.flag.change.left"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("input.name.change.left"), { "background-color": "white", duration: 0.2 })
-	})
-	$("#team2-swap").hover(() => {
-		gsap.to($("input.slug.change.right"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("input.pronouns.change.right"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("select.flag.change.right"), { "background-color": "#FFFFCC", duration: 0.2 })
-		gsap.to($("input.name.change.right"), { "background-color": "#FFFFCC", duration: 0.2 })
-	}, () => {
-		gsap.to($("input.slug.change.right"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("input.pronouns.change.right"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("select.flag.change.right"), { "background-color": "white", duration: 0.2 })
-		gsap.to($("input.name.change.right"), { "background-color": "white", duration: 0.2 })
-	})
-}
-
-function highlightInfo() {
-	gsap.to($("input.slug.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.prefix.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.pronouns.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("select.flag.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.name.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-
-}
-function clearInfo() {
-	gsap.to($("input.slug.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.prefix.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.pronouns.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("select.flag.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.name.change"), { "background-color": "white", duration: 0.2 })
-}
-
-function highlightChars() {
-	gsap.to($(".csp.change"), { "background-color": "rgba(255,255,170,0.3)", duration: 0.2 })
-}
-
-function clearChars() {
-	gsap.to($(".csp.change"), { "background-color": "rgba(255,255,170,0)", duration: 0.2 })
-}
-
-function populateFlags() {
-	$("select.flag").each((key, select) => {
-		//from flags.js
-		for (let [key, value] of Object.entries(continents)) {
-			optgroup = document.createElement("OPTGROUP")
-			$(optgroup).attr("label", key)
-			//$(optgroup).append(`<option disabled>${key}</option>`)
-			for (let country of value) {
-				$(optgroup).append(`<option value="${country.country}">${country.emoji} ${country.country}</option>`)
-			}
-			$(select).append(optgroup)
-		}
-
-	})
+	$("#team1-swap").hover(...highlight("hl-info", $("#p1-info-change")))
+	$("#team2-swap").hover(...highlight("hl-info", $("#p2-info-change")))
 }
 
 function obsConnect() {
@@ -117,7 +63,7 @@ function obsConnect() {
 
 	obs.connect(obsUrl, obsPassword)
 		.then(() => {
-			$("#obs-wrapper").css('display', 'flex');
+			$("#obs-wrapper").prop("hidden", false);
 			obs.call('GetSceneList')
 				.then(function (value) {
 					$("#scene-box").css('display', 'flex')
@@ -164,85 +110,38 @@ function fixPlayerColours() {
 	if (!info) {
 		return
 	}
-	//background colours
+	let p1colour, p2colour
 	if (isDoubles) {
 		p1colour = resolveTeamColour(info.team1.players[0].colour)
 		p2colour = resolveTeamColour(info.team2.players[0].colour)
-
 	} else {
 		p1colour = portColours[Math.min(info.team1.players[0].port - 1, 3)]
 		p2colour = portColours[Math.min(info.team2.players[0].port - 1, 3)]
 	}
-
-	for (let selector of ["input", "button", "select"]) {
-		if (!$(`${selector}.left`).hasClass(p1colour)) {
-			$(`${selector}.left`).removeClass(portColours)
-			$(`${selector}.left`).addClass(p1colour)
-		}
-		if (!$(`${selector}.right`).hasClass(p2colour)) {
-			$(`${selector}.right`).removeClass(portColours)
-			$(`${selector}.right`).addClass(p2colour)
-		}
+	// melee.css turns these into the --team1 / --team2 colours
+	const $main = $("#main")
+	if ($main.attr("data-team1") !== p1colour) {
+		$main.attr("data-team1", p1colour)
 	}
-	if (!$("#p1-info-change").hasClass(`${p1colour}-bg`)) {
-		$("#p1-info-change").removeClass(["red-bg", "blue-bg", "yellow-bg", "green-bg",])
-		$("#p1-info-change").addClass(`${p1colour}-bg`)
-	}
-	if (!$("#p2-info-change").hasClass(`${p2colour}-bg`)) {
-		$("#p2-info-change").removeClass(["red-bg", "blue-bg", "yellow-bg", "green-bg",])
-		$("#p2-info-change").addClass(`${p2colour}-bg`)
-	}
-}
-
-function fixSeatColour(index) {
-	switch (index) {
-		case "1":
-		case 1:
-		case "2":
-		case 2:
-			return $("#p1-info-change").css("background-color")
-		case "3":
-		case 3:
-		case "4":
-		case 4:
-			return $("#p2-info-change").css("background-color")
-		default:
-			return "#442222"
-	}
-}
-
-function fixSeatAccent(index) {
-	switch (index) {
-		case "1":
-		case 1:
-		case "2":
-		case 2:
-			return $("input.left").attr("borderColor")
-		case "3":
-		case 3:
-		case "4":
-		case 4:
-			return $("input.right").attr("borderColor")
-		default:
-			return "#442222"
+	if ($main.attr("data-team2") !== p2colour) {
+		$main.attr("data-team2", p2colour)
 	}
 }
 
 function updateSeatsLoop() {
-	localStorage.setItem("startggSlug", $("#tournament-slug").text())
-	$(".seat").each((index, seat) => {
-		player = getSeatPlayer(parseInt($(seat).attr("index")))
+	localStorage.setItem("startggSlug", $("#tournament-slug").val())
+	$(".seat").each((key, seat) => {
+		const index = parseInt($(seat).attr("index"))
+		const player = getSeatPlayer(index)
+		const src = `static/img/${GAME}/stock_icons/${player.character.character || "empty"}/${player.character.colour || "red"}.png`
+		const $icon = $(seat).find(".stock-icon")
 		$(seat).find(".name").text(player.name)
-		$(seat).find(".stock-icon").attr('src', `static/img/${GAME}/stock_icons/${player.character.character || "empty"}/${player.character.colour || "red"}.png`)
-		$(seat).css("background-color", fixSeatColour($(seat).attr("index")))
+		if ($icon.attr("src") !== src) {
+			$icon.attr("src", src)
+		}
+		// Seats 1-2 belong to the left team and 3-4 to the right
+		$(seat).attr("data-team", index <= 2 ? "1" : "2")
 	})
-	if (["1", "2"].includes($("#p1-left-seat").attr("index"))) {
-		$("#left-seat-changer").css("border-bottom", $(`#t1p1-database`).css("border-bottom"))
-		$("#right-seat-changer").css("border-bottom", $(`#t2p1-database`).css("border-bottom"))
-	} else {
-		$("#left-seat-changer").css("border-bottom", $(`#t2p1-database`).css("border-bottom"))
-		$("#right-seat-changer").css("border-bottom", $(`#t1p1-database`).css("border-bottom"))
-	}
 	fixPlayerColours()
 	setTimeout(updateSeatsLoop, 50)
 }
@@ -435,36 +334,13 @@ function swapTeam(n) {
 }
 
 function toggleDoubles() {
-	isDoubles = $(".toggle-doubles").attr("value") != "true"
-	//changing to singles
-	if (isDoubles) {
-		$(".toggle-doubles").attr("value", "true");
-		$(".toggle-doubles").text("Singles ");
-		$(".toggle-doubles").append("<i class='fa fa-user'></i>");
-
-		$(".name.actual.doubles").hide();
-		$(".stock-icon.actual.doubles").hide();
-
-		$(".swap").hide()
-
-		$(".player.header.row.doubles").hide();
-		$(".player.info.row.doubles").hide();
-		$(".database.doubles").prop("disabled", true);
-		$(".slug.doubles").prop("disabled", true);
-		$(".name.change.doubles").prop("disabled", true);
-		$(".pronouns.change.doubles").prop("disabled", true);
-		$(".flag.change.doubles").prop("disabled", true);
-		$(".csp.change.doubles").hide();
-		$(".team-colour-wrapper").hide();
-
-		$(".seat.right").hide();
-		$(".seat-changer.side").hide();
-		$(".fa-chair.doubles").hide();
-
-		$("#reset-scores").css({ "margin-left": "23px" })
+	// The button's value is "true" while in singles (kept from the original markup)
+	const toSingles = $(".toggle-doubles").attr("value") != "true"
+	if (toSingles) {
+		$(".toggle-doubles").attr("value", "true").html("Singles <i class='fa fa-user'></i>")
 
 		//fix seat orientation so always indices 1 and 3
-		validIndices = ["1", "3"]
+		const validIndices = ["1", "3"]
 		if (!validIndices.includes($("#p1-left-seat").attr("index"))) {
 			swapSeatTeam(1);
 		}
@@ -472,36 +348,14 @@ function toggleDoubles() {
 			swapSeatTeam(2);
 		}
 		isDoubles = false;
-	}
-	//changing to doubles
-	else {
-		$(".toggle-doubles").attr("value", "false");
-		$(".toggle-doubles").text("Doubles ");
-		$(".toggle-doubles").append("<i class='fa fa-user-friends'></i>");
-
-		$(".name.actual.doubles").show();
-		$(".stock-icon.actual.doubles").show();
-
-		$(".swap").show()
-
-		$(".player.header.row.doubles").show();
-		$(".player.info.row.doubles").show();
-		$(".database.doubles").prop("disabled", false);
-		$(".slug.doubles").prop("disabled", false);
-		$(".name.change.doubles").prop("disabled", false);
-		$(".name.change.doubles").prop("disabled", false);
-		$(".flag.change.doubles").prop("disabled", false);
-		$(".csp.change.doubles").show();
-		$(".team-colour-wrapper").show();
-
-		$(".seat.right").show();
-		$(".seat-changer.side").show();
-		$(".fa-chair.doubles").show();
-
-		$("#reset-scores").css({ "margin-left": "59px" })
-
+	} else {
+		$(".toggle-doubles").attr("value", "false").html("Doubles <i class='fa fa-user-friends'></i>")
 		isDoubles = true;
 	}
+	// melee.css hides .doubles-only in singles
+	$("#main").attr("data-mode", isDoubles ? "doubles" : "singles")
+	$("#left-wrapper .doubles-only").find("input, select, button").addBack("input, select, button")
+		.prop("disabled", !isDoubles)
 }
 
 /**
@@ -583,23 +437,21 @@ function getRecordStatus() {
 }
 
 function clip() {
+	const $clip = $("#ffmpeg-clip")
+	const finish = (state, saved = false) => {
+		if (saved) {
+			$(".clip").attr("src", "static/img/clip_shut.svg");
+		}
+		flashState($clip, state, 2000)
+		setTimeout(() => $(".clip").attr("src", "static/img/clip.svg"), 2000);
+	}
 	obs.call(
 		'GetRecordStatus'
 	)
 		.then(function (status) {
-			currentColor = $("#ffmpeg-clip").css("background-color");
-			currentStatus = $("#ffmpeg-clip").text();
-			currentBorder = $("#ffmpeg-clip").css("border-bottom");
-
 			if (!status.outputActive) {
 				console.log("OBS not recording")
-				$("#ffmpeg-clip").css("background-color", "#F56262");
-				$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-				setTimeout(function () {
-					$(".clip").attr("src", "static/img/clip.svg");
-					$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-				}, 2000);
+				finish("err")
 				return;
 			}
 
@@ -608,18 +460,10 @@ function clip() {
 				recordController.abort()
 				console.log("Horizontal clip: ERROR")
 				console.log("Vertical clip  : ERROR")
-				$("#ffmpeg-clip").css("background-color", "#F56262");
-				$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-				setTimeout(function () {
-					$(".clip").attr("src", "static/img/clip.svg");
-					$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-				}, 2000);
-				return;
+				finish("err")
 			}, 30000); // the server cuts two clips with ffmpeg before answering
 
-			$("#ffmpeg-clip").css("background-color", "#9146FF");
-			$("#ffmpeg-clip").css("border-bottom", "3px solid #44158a");
+			flashState($clip, "busy", 0)
 
 			fetch("/save-clip", {
 				method: 'POST',
@@ -636,35 +480,15 @@ function clip() {
 					if (response.status === 200) {
 						console.log("Horizontal clip: SAVED")
 						console.log("Vertical clip  : SAVED")
-						$(".clip").attr("src", "static/img/clip_shut.svg");
-						$("#ffmpeg-clip").css("background-color", "#55F76B");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #349641");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
+						finish("ok", true)
 					} else if (response.status === 207) {
 						console.log("Horizontal clip: SAVED")
 						console.log("Vertical clip  : ERROR")
-						$(".clip").attr("src", "static/img/clip_shut.svg");
-						$("#ffmpeg-clip").css("background-color", "#f7a655");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #965b34");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
+						finish("warn", true)
 					} else {
 						console.log("Horizontal clip: ERROR")
 						console.log("Vertical clip  : ERROR")
-						$("#ffmpeg-clip").css("background-color", "#F56262");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
+						finish("err")
 					}
 				})
 				.catch((e) => {
@@ -673,13 +497,7 @@ function clip() {
 					}
 					clearTimeout(recordTimeout)
 					console.error(e)
-					$("#ffmpeg-clip").css("background-color", "#F56262");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-					setTimeout(function () {
-						$(".clip").attr("src", "static/img/clip.svg");
-						$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-					}, 2000);
+					finish("err")
 				})
 		})
 
@@ -891,4 +709,117 @@ function loadSet(x) {
 	$("#tournament-change").val(set.tournament.replace(/[^a-z0-9 ]/gi, "-"))
 	$("#round-change").val(set.round)
 	//getSetProgress(set.id)
+	showTab("match")
+}
+
+/* NARROW-SCREEN TABS AND ON-STREAM STRIP */
+
+/**
+ * Show the Match editor or the start.gg panel (narrow screens only; wide
+ * screens show both and ignore this).
+ * @param {"match"|"startgg"} tab
+ */
+function showTab(tab) {
+	$("#main").attr("data-tab", tab)
+	$(".tab").each((key, el) => {
+		$(el).attr("aria-selected", $(el).attr("data-tab") === tab ? "true" : "false")
+	})
+}
+
+/**
+ * Fold the on-stream strip to one line on narrow screens. Remembered per device.
+ * @param {boolean} [collapsed] omit to toggle
+ */
+function toggleLiveStrip(collapsed) {
+	const $strip = $("#live-strip")
+	if (collapsed === undefined) {
+		collapsed = !$strip.hasClass("is-collapsed")
+	}
+	$strip.toggleClass("is-collapsed", collapsed)
+	$("#live-toggle").attr("aria-expanded", collapsed ? "false" : "true")
+	localStorage.setItem("liveStripCollapsed", collapsed ? "1" : "0")
+}
+
+/** One-line summary shown when the on-stream strip is collapsed */
+function updateLiveSummary() {
+	if (!info) {
+		return
+	}
+	const teamName = (team) => info.isDoubles
+		? `${team.players[0].name} / ${team.players[1].name}`
+		: team.players[0].name
+	$("#live-summary").text(`${teamName(info.team1)}  ${info.team1.score} – ${info.team2.score}  ${teamName(info.team2)}`)
+	$("#live-strip").attr("data-mode", info.isDoubles ? "doubles" : "singles")
+}
+
+/* PENDING CHANGES */
+
+/**
+ * Mark editor fields that differ from what's on stream, and show the count on
+ * the Update button. Compares against the last /melee.json poll.
+ */
+function markPendingChanges() {
+	if (!info || !infoRaw) {
+		return
+	}
+	const same = (a, b) => String(a ?? "") === String(b ?? "")
+	const checks = []
+	const slots = [["p1", "team1", 0], ["p1d", "team1", 1], ["p2", "team2", 0], ["p2d", "team2", 1]]
+	for (const [id, team, i] of slots) {
+		// The second player of each team only counts in doubles
+		const active = i === 0 || isDoubles
+		const live = info[team].players[i]
+		// fixInfo() puts "Player 1" etc. into empty names, so compare names raw
+		const liveName = infoRaw?.[team]?.players?.[i]?.name
+		const $csp = $(`#${id}-character-change`)
+		// A stored country with no matching option leaves the select empty (null): not an edit
+		const flag = $(`#${id}-flag`).val()
+		checks.push(
+			[`#${id}-name`, active && !same($(`#${id}-name`).val(), liveName)],
+			[`#${id}-prefix`, active && !same($(`#${id}-prefix`).val(), live.prefix)],
+			[`#${id}-pronouns`, active && !same($(`#${id}-pronouns`).val(), live.pronouns)],
+			[`#${id}-slug`, active && !same($(`#${id}-slug`).val(), live.slug)],
+			[`#${id}-flag`, active && flag !== null && !same(flag, live.country)],
+			[$csp, active && !(same($csp.attr("character"), live.character) && same($csp.attr("colour"), live.colour))]
+		)
+	}
+	checks.push(
+		["#p1-score-change", !same($("#p1-score-change").val(), info.team1.score)],
+		["#p2-score-change", !same($("#p2-score-change").val(), info.team2.score)],
+		["#round-change", !same($("#round-change").val(), info.round)],
+		["#tournament-change", !same($("#tournament-change").val(), info.tournament)],
+		["#best-of-change", !same(bestOfValue, info.bestOf)],
+		[".toggle-doubles", isDoubles !== info.isDoubles],
+		["#caster1-name", !same($("#caster1-name").val(), info.casters[0].name)],
+		["#caster1-pronouns", !same($("#caster1-pronouns").val(), info.casters[0].pronouns)],
+		["#caster2-name", !same($("#caster2-name").val(), info.casters[1].name)],
+		["#caster2-pronouns", !same($("#caster2-pronouns").val(), info.casters[1].pronouns)]
+	)
+	const seats = ["#p1-left-seat", "#p1-right-seat", "#p2-left-seat", "#p2-right-seat"]
+	seats.forEach((seat, i) => {
+		// In singles only the two visible seats count
+		const active = isDoubles || i % 2 === 0
+		checks.push([seat, active && !same($(seat).attr("index"), info.seatOrdering[i])])
+	})
+
+	pendingCount = 0
+	for (const [el, dirty] of checks) {
+		$(el).toggleClass("is-dirty", dirty)
+		if (dirty) {
+			pendingCount++
+		}
+	}
+	renderUpdateButton()
+}
+
+function renderUpdateButton() {
+	const $button = $(".update")
+	$(".action-bar").attr("data-dirty", pendingCount ? "" : null)
+	if ($button.attr("data-state")) {
+		return // showing Updated / Error for a moment
+	}
+	const label = pendingCount
+		? `Update · ${pendingCount} change${pendingCount === 1 ? "" : "s"}`
+		: "Update"
+	$button.find(".update__label").text(label)
 }

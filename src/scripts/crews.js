@@ -55,7 +55,7 @@ function highlightInfo() {
 	gsap.to($("input.slug.change"), { "background-color": "#FFFFCC", duration: 0.2 })
 	gsap.to($("input.prefix.change"), { "background-color": "#FFFFCC", duration: 0.2 })
 	gsap.to($("input.pronouns.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("select.flag.change"), { "background-color": "#FFFFCC", duration: 0.2 })
+	gsap.to($(".flag-picker"), { "background-color": "#FFFFCC", duration: 0.2 })
 	gsap.to($("input.name.change"), { "background-color": "#FFFFCC", duration: 0.2 })
 	gsap.to($("input.crew"), { "background-color": "#FFFFCC", duration: 0.2 })
 
@@ -64,7 +64,7 @@ function clearInfo() {
 	gsap.to($("input.slug.change"), { "background-color": "white", duration: 0.2 })
 	gsap.to($("input.prefix.change"), { "background-color": "white", duration: 0.2 })
 	gsap.to($("input.pronouns.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("select.flag.change"), { "background-color": "white", duration: 0.2 })
+	gsap.to($(".flag-picker"), { "background-color": "white", duration: 0.2 })
 	gsap.to($("input.name.change"), { "background-color": "white", duration: 0.2 })
 	gsap.to($("input.crew"), { "background-color": "white", duration: 0.2 })
 }
@@ -75,22 +75,6 @@ function highlightChars() {
 
 function clearChars() {
 	gsap.to($(".csp.change"), { "background-color": "rgba(255,255,170,0)", duration: 0.2 })
-}
-
-function populateFlags() {
-	$("select.flag").each((key, select) => {
-		//from flags.js
-		for (let [key, value] of Object.entries(continents)) {
-			optgroup = document.createElement("OPTGROUP")
-			$(optgroup).attr("label", key)
-			//$(optgroup).append(`<option disabled>${key}</option>`)
-			for (let country of value) {
-				$(optgroup).append(`<option value="${country.country}">${country.emoji} ${country.country}</option>`)
-			}
-			$(select).append(optgroup)
-		}
-
-	})
 }
 
 function obsConnect() {

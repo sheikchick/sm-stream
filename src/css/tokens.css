@@ -1,0 +1,42 @@
+/*
+	Design tokens that stay the same in every theme: type, spacing, shape,
+	sizes and motion. Colours live in css/themes/*.css.
+*/
+
+:root {
+	--font: 'Gilroy', sans-serif;
+	--font-emoji: sans-serif, 'Noto Color Emoji', 'Noto Color Emoji COLRv1';
+
+	--fs-xs: 0.75rem;
+	--fs-sm: 0.875rem;
+	--fs-md: 1rem;
+	--fs-lg: 1.25rem;
+	--fs-xl: 1.5rem;
+	--fs-score: 2.5rem;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+
+	--radius-sm: 4px;
+	--radius: 8px;
+	--radius-lg: 12px;
+
+	/* Height of buttons and fields; larger on touch screens */
+	--control: 36px;
+	--control-sm: 28px;
+
+	--nav-size: 40px;
+	--nav-gap: 16px;
+
+	--ease: 0.2s ease;
+}
+
+@media (pointer: coarse) {
+	:root {
+		--control: 44px;
+		--control-sm: 36px;
+	}
+}

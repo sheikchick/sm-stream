@@ -1,321 +1,320 @@
-continents = {
-    "Europe": [
-        {
-            "country": "United Kingdom",
-            "shortcode": "UK",
-            "emoji": "🇬🇧"
-        },
-        {
-            "country": "Scotland",
-            "shortcode": "SC",
-            "emoji": "🏴󠁧󠁢󠁳󠁣󠁴󠁿"
-        },
-        {
-            "country": "Wales",
-            "shortcode": "WA",
-            "emoji": "🏴󠁧󠁢󠁷󠁬󠁳󠁿"
-        },
-        {
-            "country": "England",
-            "shortcode": "EN",
-            "emoji": "🏴󠁧󠁢󠁥󠁮󠁧󠁿"
-        },
-        {
-            "country": "Ireland",
-            "shortcode": "IE",
-            "emoji": "🇮🇪"
-        },
-        {
-            "country": "Europe",
-            "shortcode": "EU",
-            "emoji": "🇪🇺"
-        },
-        {
-            "country": "Austria",
-            "shortcode": "AT",
-            "emoji": "🇦🇹"
-        },
-        {
-            "country": "Belgium",
-            "shortcode": "BE",
-            "emoji": "🇧🇪"
-        },
-        {
-            "country": "Denmark",
-            "shortcode": "DK",
-            "emoji": "🇩🇰"
-        },
-        {
-            "country": "Finland",
-            "shortcode": "FI",
-            "emoji": "🇫🇮"
-        },
-        {
-            "country": "France",
-            "shortcode": "FR",
-            "emoji": "🇫🇷"
-        },
-        {
-            "country": "Germany",
-            "shortcode": "DE",
-            "emoji": "🇩🇪"
-        },
-        {
-            "country": "Greece",
-            "shortcode": "GR",
-            "emoji": "🇬🇷"
-        },
-        {
-            "country": "Hungary",
-            "shortcode": "HU",
-            "emoji": "🇭🇺"
-        },
-        {
-            "country": "Italy",
-            "shortcode": "IT",
-            "emoji": "🇮🇹"
-        },
-        {
-            "country": "Jersey",
-            "shortcode": "JE",
-            "emoji": "🇯🇪"
-        },
-        {
-            "country": "Netherlands",
-            "shortcode": "NL",
-            "emoji": "🇳🇱"
-        },
-        {
-            "country": "Norway",
-            "shortcode": "NO",
-            "emoji": "🇳🇴"
-        },
-        {
-            "country": "Poland",
-            "shortcode": "PL",
-            "emoji": "🇵🇱"
-        },
-        {
-            "country": "Portugal",
-            "shortcode": "PT",
-            "emoji": "🇵🇹"
-        },
-        {
-            "country": "Russia",
-            "shortcode": "RU",
-            "emoji": "🇷🇺"
-        },
-        {
-            "country": "Spain",
-            "shortcode": "ES",
-            "emoji": "🇪🇸"
-        },
-        {
-            "country": "Sweden",
-            "shortcode": "SE",
-            "emoji": "🇸🇪"
-        },
-        {
-            "country": "Switzerland",
-            "shortcode": "CH",
-            "emoji": "🇨🇭"
-        }
-    ],
-    "Americas": [
-        {
-            "country": "United States",
-            "shortcode": "US",
-            "emoji": "🇺🇸"
-        },
-        {
-            "country": "Canada",
-            "shortcode": "CA",
-            "emoji": "🇨🇦"
-        },
-        {
-            "country": "Mexico",
-            "shortcode": "MX",
-            "emoji": "🇲🇽"
-        },
-        {
-            "country": "Brazil",
-            "shortcode": "BR",
-            "emoji": "🇧🇷"
-        }, {
-            "country": "Argentina",
-            "shortcode": "AR",
-            "emoji": "🇦🇷"
-        },
-        {
-            "country": "Peru",
-            "shortcode": "PE",
-            "emoji": "🇵🇪"
-        },
-        {
-            "country": "Nicaragua",
-            "shortcode": "NI",
-            "emoji": "🇳🇮"
-        },
-    ],
-    "Asia & The Middle East": [
-        {
-            "country": "China",
-            "shortcode": "CN",
-            "emoji": "🇨🇳"
-        },
-        {
-            "country": "Japan",
-            "shortcode": "JP",
-            "emoji": "🇯🇵"
-        },
-        {
-            "country": "Indonesia",
-            "shortcode": "ID",
-            "emoji": "🇮🇩"
-        },
-        {
-            "country": "Hong Kong",
-            "shortcode": "HK",
-            "emoji": "🇭🇰"
-        },
-        {
-            "country": "India",
-            "shortcode": "IN",
-            "emoji": "🇮🇳"
-        },
-        {
-            "country": "Pakistan",
-            "shortcode": "PK",
-            "emoji": "🇵🇰"
-        },
-        {
-            "country": "Saudi Arabia",
-            "shortcode": "SA",
-            "emoji": "🇸🇦"
-        },
-        {
-            "country": "Iran",
-            "shortcode": "IR",
-            "emoji": "🇮🇷"
-        },
-        {
-            "country": "Palestine",
-            "shortcode": "PS",
-            "emoji": "🇵🇸"
-        }
-    ],
-    "Africa": [
-        {
-            "country": "Algeria",
-            "shortcode": "DZ",
-            "emoji": "🇩🇿"
-        },
-        {
-            "country": "Morocco",
-            "shortcode": "MA",
-            "emoji": "🇲🇦"
-        },
-        {
-            "country": "Egypt",
-            "shortcode": "EG",
-            "emoji": "🇪🇬"
-        },
-        {
-            "country": "South Africa",
-            "shortcode": "ZA",
-            "emoji": "🇿🇦"
-        }
-    ],
-    "Oceania": [
-        {
-            "country": "Australia",
-            "shortcode": "AU",
-            "emoji": "🇦🇺"
-        },
-        {
-            "country": "New Zealand",
-            "shortcode": "NZ",
-            "emoji": "🇳🇿"
-        }
-    ]
+/*
+	Countries for the flag picker (flagpicker.js) and fixCountry().
+
+	Names are start.gg's exact spellings (from its account page country list),
+	plus "Europe". The name is what gets stored in melee.json / crews.json and
+	what overlays use to find flags/<name>.png, so never rename an entry.
+	Codes are ISO 3166-1 alpha-2, or GB-ENG / GB-SCT / GB-WLS for the UK
+	nations; the emoji is generated from the code.
+*/
+
+const countries = [
+	["Afghanistan", "AF"],
+	["\u00c5land Islands", "AX"],
+	["Albania", "AL"],
+	["Algeria", "DZ"],
+	["American Samoa", "AS"],
+	["Andorra", "AD"],
+	["Angola", "AO"],
+	["Anguilla", "AI"],
+	["Antarctica", "AQ"],
+	["Antigua and Barbuda", "AG"],
+	["Argentina", "AR"],
+	["Armenia", "AM"],
+	["Aruba", "AW"],
+	["Australia", "AU"],
+	["Austria", "AT"],
+	["Azerbaijan", "AZ"],
+	["Bahamas", "BS"],
+	["Bahrain", "BH"],
+	["Bangladesh", "BD"],
+	["Barbados", "BB"],
+	["Belarus", "BY"],
+	["Belgium", "BE"],
+	["Belize", "BZ"],
+	["Benin", "BJ"],
+	["Bermuda", "BM"],
+	["Bhutan", "BT"],
+	["Bolivia", "BO"],
+	["Bonaire", "BQ"],
+	["Bosnia and Herzegovina", "BA"],
+	["Botswana", "BW"],
+	["Bouvet Island", "BV"],
+	["Brazil", "BR"],
+	["British Indian Ocean Territory", "IO"],
+	["British Virgin Islands", "VG"],
+	["Brunei", "BN"],
+	["Bulgaria", "BG"],
+	["Burkina Faso", "BF"],
+	["Burundi", "BI"],
+	["Cambodia", "KH"],
+	["Cameroon", "CM"],
+	["Canada", "CA"],
+	["Cape Verde", "CV"],
+	["Cayman Islands", "KY"],
+	["Central African Republic", "CF"],
+	["Chad", "TD"],
+	["Chile", "CL"],
+	["China", "CN"],
+	["Christmas Island", "CX"],
+	["Cocos (Keeling) Islands", "CC"],
+	["Colombia", "CO"],
+	["Comoros", "KM"],
+	["Cook Islands", "CK"],
+	["Costa Rica", "CR"],
+	["Croatia", "HR"],
+	["Cuba", "CU"],
+	["Cura\u00e7ao", "CW"],
+	["Cyprus", "CY"],
+	["Czech Republic", "CZ"],
+	["Denmark", "DK"],
+	["Djibouti", "DJ"],
+	["Dominica", "DM"],
+	["Dominican Republic", "DO"],
+	["DR Congo", "CD"],
+	["Ecuador", "EC"],
+	["Egypt", "EG"],
+	["El Salvador", "SV"],
+	["England", "GB-ENG"],
+	["Equatorial Guinea", "GQ"],
+	["Eritrea", "ER"],
+	["Estonia", "EE"],
+	["Ethiopia", "ET"],
+	["Europe", "EU"],
+	["Falkland Islands", "FK"],
+	["Faroe Islands", "FO"],
+	["Fiji", "FJ"],
+	["Finland", "FI"],
+	["France", "FR"],
+	["French Guiana", "GF"],
+	["French Polynesia", "PF"],
+	["French Southern and Antarctic Lands", "TF"],
+	["Gabon", "GA"],
+	["Gambia", "GM"],
+	["Georgia", "GE"],
+	["Germany", "DE"],
+	["Ghana", "GH"],
+	["Gibraltar", "GI"],
+	["Greece", "GR"],
+	["Greenland", "GL"],
+	["Grenada", "GD"],
+	["Guadeloupe", "GP"],
+	["Guam", "GU"],
+	["Guatemala", "GT"],
+	["Guernsey", "GG"],
+	["Guinea", "GN"],
+	["Guinea-Bissau", "GW"],
+	["Guyana", "GY"],
+	["Haiti", "HT"],
+	["Heard Island and McDonald Islands", "HM"],
+	["Honduras", "HN"],
+	["Hong Kong", "HK"],
+	["Hungary", "HU"],
+	["Iceland", "IS"],
+	["India", "IN"],
+	["Indonesia", "ID"],
+	["Iran", "IR"],
+	["Iraq", "IQ"],
+	["Ireland", "IE"],
+	["Isle of Man", "IM"],
+	["Israel", "IL"],
+	["Italy", "IT"],
+	["Ivory Coast", "CI"],
+	["Jamaica", "JM"],
+	["Japan", "JP"],
+	["Jersey", "JE"],
+	["Jordan", "JO"],
+	["Kazakhstan", "KZ"],
+	["Kenya", "KE"],
+	["Kiribati", "KI"],
+	["Kosovo", "XK"],
+	["Kuwait", "KW"],
+	["Kyrgyzstan", "KG"],
+	["Laos", "LA"],
+	["Latvia", "LV"],
+	["Lebanon", "LB"],
+	["Lesotho", "LS"],
+	["Liberia", "LR"],
+	["Libya", "LY"],
+	["Liechtenstein", "LI"],
+	["Lithuania", "LT"],
+	["Luxembourg", "LU"],
+	["Macau", "MO"],
+	["Madagascar", "MG"],
+	["Malawi", "MW"],
+	["Malaysia", "MY"],
+	["Maldives", "MV"],
+	["Mali", "ML"],
+	["Malta", "MT"],
+	["Marshall Islands", "MH"],
+	["Martinique", "MQ"],
+	["Mauritania", "MR"],
+	["Mauritius", "MU"],
+	["Mayotte", "YT"],
+	["Mexico", "MX"],
+	["Micronesia", "FM"],
+	["Moldova", "MD"],
+	["Monaco", "MC"],
+	["Mongolia", "MN"],
+	["Montenegro", "ME"],
+	["Montserrat", "MS"],
+	["Morocco", "MA"],
+	["Mozambique", "MZ"],
+	["Myanmar", "MM"],
+	["Namibia", "NA"],
+	["Nauru", "NR"],
+	["Nepal", "NP"],
+	["Netherlands", "NL"],
+	["New Caledonia", "NC"],
+	["New Zealand", "NZ"],
+	["Nicaragua", "NI"],
+	["Niger", "NE"],
+	["Nigeria", "NG"],
+	["Niue", "NU"],
+	["Norfolk Island", "NF"],
+	["North Korea", "KP"],
+	["North Macedonia", "MK"],
+	["Northern Mariana Islands", "MP"],
+	["Norway", "NO"],
+	["Oman", "OM"],
+	["Pakistan", "PK"],
+	["Palau", "PW"],
+	["Palestine", "PS"],
+	["Panama", "PA"],
+	["Papua New Guinea", "PG"],
+	["Paraguay", "PY"],
+	["Peru", "PE"],
+	["Philippines", "PH"],
+	["Pitcairn Islands", "PN"],
+	["Poland", "PL"],
+	["Portugal", "PT"],
+	["Puerto Rico", "PR"],
+	["Qatar", "QA"],
+	["Republic of the Congo", "CG"],
+	["R\u00e9union", "RE"],
+	["Romania", "RO"],
+	["Russia", "RU"],
+	["Rwanda", "RW"],
+	["Saint Barth\u00e9lemy", "BL"],
+	["Saint Helena, Ascension and Tristan da Cunha", "SH"],
+	["Saint Kitts and Nevis", "KN"],
+	["Saint Lucia", "LC"],
+	["Saint Martin", "MF"],
+	["Saint Pierre and Miquelon", "PM"],
+	["Saint Vincent and the Grenadines", "VC"],
+	["Samoa", "WS"],
+	["San Marino", "SM"],
+	["S\u00e3o Tom\u00e9 and Pr\u00edncipe", "ST"],
+	["Saudi Arabia", "SA"],
+	["Scotland", "GB-SCT"],
+	["Senegal", "SN"],
+	["Serbia", "RS"],
+	["Seychelles", "SC"],
+	["Sierra Leone", "SL"],
+	["Singapore", "SG"],
+	["Sint Maarten", "SX"],
+	["Slovakia", "SK"],
+	["Slovenia", "SI"],
+	["Solomon Islands", "SB"],
+	["Somalia", "SO"],
+	["South Africa", "ZA"],
+	["South Georgia", "GS"],
+	["South Korea", "KR"],
+	["South Sudan", "SS"],
+	["Spain", "ES"],
+	["Sri Lanka", "LK"],
+	["Sudan", "SD"],
+	["Suriname", "SR"],
+	["Svalbard and Jan Mayen", "SJ"],
+	["Swaziland", "SZ"],
+	["Sweden", "SE"],
+	["Switzerland", "CH"],
+	["Syria", "SY"],
+	["Taiwan", "TW"],
+	["Tajikistan", "TJ"],
+	["Tanzania", "TZ"],
+	["Thailand", "TH"],
+	["Timor-Leste", "TL"],
+	["Togo", "TG"],
+	["Tokelau", "TK"],
+	["Tonga", "TO"],
+	["Trinidad and Tobago", "TT"],
+	["Tunisia", "TN"],
+	["Turkey", "TR"],
+	["Turkmenistan", "TM"],
+	["Turks and Caicos Islands", "TC"],
+	["Tuvalu", "TV"],
+	["Uganda", "UG"],
+	["Ukraine", "UA"],
+	["United Arab Emirates", "AE"],
+	["United Kingdom", "GB"],
+	["United States", "US"],
+	["United States Minor Outlying Islands", "UM"],
+	["United States Virgin Islands", "VI"],
+	["Uruguay", "UY"],
+	["Uzbekistan", "UZ"],
+	["Vanuatu", "VU"],
+	["Vatican City", "VA"],
+	["Venezuela", "VE"],
+	["Vietnam", "VN"],
+	["Wales", "GB-WLS"],
+	["Wallis and Futuna", "WF"],
+	["Western Sahara", "EH"],
+	["Yemen", "YE"],
+	["Zambia", "ZM"],
+	["Zimbabwe", "ZW"],
+].map(([name, code]) => ({ name, code, emoji: flagEmoji(code) }));
+
+const countryNames = new Set(countries.map((c) => c.name));
+
+// Pinned at the top of the picker
+const COMMON_COUNTRIES = ["United Kingdom", "England", "Scotland", "Wales", "Ireland", "Europe", "United States"];
+
+// Other names people type when searching, and spellings other sources use
+const COUNTRY_ALIASES = {
+	"United Kingdom": ["UK", "GB", "Great Britain", "Britain"],
+	"United States": ["USA", "US", "America"],
+	"Czech Republic": ["Czechia"],
+	"South Korea": ["Korea"],
+	"Ivory Coast": ["C\u00f4te d'Ivoire", "Cote d'Ivoire"],
+	"DR Congo": ["Democratic Republic of the Congo"],
+	"Republic of the Congo": ["Congo"],
+	"Swaziland": ["Eswatini"],
+	"Turkey": ["T\u00fcrkiye", "Turkiye"],
+	"Myanmar": ["Burma"],
+	"Macau": ["Macao"],
+	"Europe": ["EU"],
+	"United Arab Emirates": ["UAE"],
+};
+
+function flagEmoji(code) {
+	if (code.startsWith("GB-")) {
+		// Subdivision flag: black flag + tag letters + cancel tag
+		const tags = [..."gb" + code.slice(3).toLowerCase()].map((ch) => 0xe0000 + ch.charCodeAt(0));
+		return String.fromCodePoint(0x1f3f4, ...tags, 0xe007f);
+	}
+	return String.fromCodePoint(...[...code].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
 }
 
+// Turns a country from start.gg, the database or an old file into a name in
+// the list. Unknown names fall back to United Kingdom, as before.
 function fixCountry(country) {
-    if (!country) {
-        return ("United Kingdom")
-    }
-    switch (country) {
-        case "United Kingdom":
-        case "Scotland":
-        case "England":
-        case "Wales":
-        case "Ireland":
-        case "Europe":
-        case "Austria":
-        case "Belgium":
-        case "Denmark":
-        case "Italy":
-        case "Finland":
-        case "France":
-        case "Germany":
-        case "Greece":
-        case "Netherlands":
-        case "Norway":
-        case "Portugal":
-        case "Poland":
-        case "Russia":
-        case "Spain":
-        case "Sweden":
-        case "Switzerland":
-        case "United States":
-        case "Canada":
-        case "Mexico":
-        case "Brazil":
-        case "Argentina":
-        case "Peru":
-        case "Nicaragua":
-        case "Japan":
-        case "India":
-        case "Pakistan":
-        case "Indonesia":
-        case "China":
-        case "Hong Kong":
-        case "Iran":
-        case "Palestine":
-        case "Algeria":
-        case "Morocco":
-        case "Egypt":
-        case "South Africa":
-        case "Australia":
-        case "New Zealand":
-            return (country)
-        case "Ukraine":
-        case "Czechia":
-        case "Czech Republic":
-        case "Hungary":
-        case "Belarus":
-        case "Bulgaria":
-        case "Serbia":
-        case "Slovakia":
-        case "Croatia":
-        case "Bosnia and Herzegovina":
-        case "Moldova":
-        case "Lithuania":
-        case "Albania":
-        case "Slovenia":
-        case "Latvia":
-        case "North Macedonia":
-        case "Estonia":
-        case "Luxembourg":
-        case "Montenegro":
-        case "Malta":
-        case "Iceland":
-        case "Andorra":
-        case "Liechtenstein":
-        case "Monaco":
-        case "San Marino":
-            return ("Europe")
-        default:
-            return ("United Kingdom") //should represent as a generic 'World' but its funny
-    }
+	if (!country) {
+		return "United Kingdom";
+	}
+	if (countryNames.has(country)) {
+		return country;
+	}
+	const wanted = country.trim().toLowerCase();
+	for (const c of countries) {
+		if (c.name.toLowerCase() === wanted) {
+			return c.name;
+		}
+	}
+	for (const [name, aliases] of Object.entries(COUNTRY_ALIASES)) {
+		if (aliases.some((a) => a.toLowerCase() === wanted)) {
+			return name;
+		}
+	}
+	return "United Kingdom";
 }
