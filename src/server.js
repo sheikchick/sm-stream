@@ -3,13 +3,13 @@ const express = require("express");
 var favicon = require('serve-favicon');
 
 const hbs = require("hbs");
-const cors = require('cors');
 const path = require("path");
 const fs = require("fs/promises");
 
 //const { Ports } = require('@slippi/slippi-js')
 
 const logging = require("./logging.js");
+const auth = require("./auth.js");
 const serverConfig = require("./config.js");
 const playerDB = require("./database.js")
 const { loadObs } = require("./obs.js");
@@ -39,15 +39,19 @@ app.set('views', layoutsDir);
 app.set('view engine', 'hbs');
 hbs.registerPartials(path.join(__dirname, 'views/partials'));
 
+app.use(favicon(path.join(__dirname, '../static/favicon.ico')));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Remote access control: this PC needs no password, other machines must log in (see auth.js).
+// Registered before every other route so nothing is served without it.
+app.use(auth.checkOrigin);
+auth.routes(app);
+app.use(auth.requireAuth);
+
 app.use("/static", express.static(path.join(__dirname, "../static")));
 app.use("/scripts", express.static(path.join(__dirname, "scripts")));
 app.use("/css", express.static(path.join(__dirname, "css")));
-
-app.use(express.json());
-app.use(cors())
-app.use(express.urlencoded({ extended: true }));
-
-app.use(favicon(path.join(__dirname, '../static/favicon.ico')));
 
 app.get("/", (req, res) => {
     res.redirect('/melee');
@@ -439,6 +443,7 @@ async function startApp() {
     await loadObs()
     server = app.listen(config.Web.Port, () => {
         logging.log("Web application listening on port " + config.Web.Port)
+        auth.logRemoteAccess(config.Web.Port)
     });
     //file read (watch() also checks the directory against Slippi Launcher's settings)
     watch(config['Slippi']['Directory'], true);

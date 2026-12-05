@@ -35,6 +35,13 @@ A local Node.js/Express app for running Super Smash Bros. Melee tournament strea
 2. Stream overlays: `server.js` serves each `tournaments/<name>/*.html` at `/overlay/<name>/<file>`, plus an optional `static/` dir. They are served from this app, not opened as local files, because of CORS restrictions in the Chromium build OBS uses. Overlays poll `/melee.json` and the other data endpoints. See the rule below about this folder.
 3. Asset endpoints — `/csp`, `/stock`, `/css`, `/vs`, `/fete`, `/saga`, `/character/:name` resolve character/colour names to images in `static/img/` via `charinfo.js`.
 
+**Remote access.** The server listens on all interfaces so the control panel can be used from a phone or laptop. `src/auth.js` is registered in `server.js` before every other route:
+- Requests from this PC need no password: loopback socket, loopback `Host`, no proxy headers.
+- Other machines must log in with `Web → Remote password`. When that's empty, remote access is off.
+- Cross-site writes are refused by an `Origin` check, and there is no CORS.
+
+New routes are protected automatically. Keep them registered after `auth.requireAuth`.
+
 **Player database.** `src/database.js` uses sqlite3 at `data/database.db` (single `players` table keyed by start.gg slug). "Filters" are per-tournament slug lists in `data/database-filters/<slug>.json`; the active one is `config["start.gg"]["Database filter"]`.
 
 **Tournament set data** lives in `data/json/tournaments/<tournament>/tournament-sets.json` and is edited via `/update-set`.
