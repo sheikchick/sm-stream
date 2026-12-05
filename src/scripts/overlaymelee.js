@@ -250,6 +250,7 @@ function loadChanges() {
 	if (obs !== null) {
 		getRecordStatus();
 	}
+	updateOutputBadge();
 	setTimeout(loadChanges, 1000)
 }
 

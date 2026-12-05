@@ -1,8 +1,9 @@
 <section id="live-strip" class="live-strip" data-mode="{{#if isDoubles}}doubles{{else}}singles{{/if}}"
-	aria-label="Currently displayed on stream">
+	aria-label="What the overlay is showing">
 	<button type="button" id="live-toggle" class="live-strip__head" onclick="toggleLiveStrip()" aria-expanded="true"
-		aria-controls="live-body" title="Show or hide what's on stream">
-		<span class="live-badge"><span class="live-dot"></span>On stream</span>
+		aria-controls="live-body" title="Show or hide what the overlay is showing">
+		<span class="live-badge" data-output="overlay"><span class="live-dot"></span><i
+				class="fa-solid fa-video live-vod-icon"></i><span class="live-badge__text">On overlay</span></span>
 		<span id="live-summary" class="live-strip__summary"></span>
 		<i class="fa-solid fa-chevron-up live-strip__chevron"></i>
 	</button>
@@ -50,9 +51,9 @@
 		</header>
 		<div class="panel__body">
 
-			<section id="p1-info-change" class="team-card" aria-label="Left side">
+			<section id="p1-info-change" class="team-card" aria-label="Lowest port">
 				<header class="team-card__head">
-					<span class="team-card__label">Left</span>
+					<span class="team-card__label">Lowest port</span>
 					<div class="team-card__tools doubles-only">
 						<div class="team-colour-wrapper" role="group" aria-label="Team colour">
 							<button type="button" id="p1-red" class="team-colour red-colour" title="Red team"
@@ -70,54 +71,56 @@
 				</header>
 				<div class="players">
 					<div class="player">
-						<input type="text" id="p1-prefix" class="prefix" value="{{team1.players.[0].prefix}}"
-							placeholder="Prefix" title="Prefix">
+						<div class="player__flag">
+							<select class="flag" id="p1-flag" title="Country"></select>
+						</div>
 						<div class="name-field">
 							<input type="text" id="p1-name" class="name change" value="{{team1.players.[0].name}}"
 								placeholder="Player 1 name" autocomplete="off" onKeyUp="showResults(this.id, this.value)">
 							<div id="p1-autofill" class="autofill"></div>
 						</div>
 						<div class="player__meta">
-							<select class="flag" id="p1-flag" title="Country"></select>
+							<button type="button" id="t1p1-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('1')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p1-prefix" class="prefix" value="{{team1.players.[0].prefix}}"
+								placeholder="Prefix" title="Prefix">
 							<input type="text" id="p1-pronouns" class="pronouns" value="{{team1.players.[0].pronouns}}"
 								placeholder="Pronouns" title="Pronouns">
 							<input type="text" id="p1-slug" class="slug" value="{{team1.players.[0].slug}}"
-								placeholder="start.gg slug" title="start.gg slug">
-							<button type="button" id="t1p1-database" class="btn btn--icon database"
-								title="Save player to database" onclick="submitNewPlayer('1')"><i
-									class="fa-solid fa-database"></i></button>
+								placeholder="Slug" title="start.gg slug">
 						</div>
+						<img id="p1-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 1)">
 					</div>
 					<div class="player doubles-only">
-						<input type="text" id="p1d-prefix" class="prefix" value="{{team1.players.[1].prefix}}"
-							placeholder="Prefix" title="Prefix">
+						<div class="player__flag">
+							<select class="flag" id="p1d-flag" title="Country"></select>
+						</div>
 						<div class="name-field">
 							<input type="text" id="p1d-name" class="name change" value="{{team1.players.[1].name}}"
 								placeholder="Player 2 name" autocomplete="off" onKeyUp="showResults(this.id, this.value)">
 							<div id="p1d-autofill" class="autofill"></div>
 						</div>
 						<div class="player__meta">
-							<select class="flag" id="p1d-flag" title="Country"></select>
+							<button type="button" id="t1p2-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('1d')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p1d-prefix" class="prefix" value="{{team1.players.[1].prefix}}"
+								placeholder="Prefix" title="Prefix">
 							<input type="text" id="p1d-pronouns" class="pronouns" value="{{team1.players.[1].pronouns}}"
 								placeholder="Pronouns" title="Pronouns">
 							<input type="text" id="p1d-slug" class="slug" value="{{team1.players.[1].slug}}"
-								placeholder="start.gg slug" title="start.gg slug">
-							<button type="button" id="t1p2-database" class="btn btn--icon database"
-								title="Save player to database" onclick="submitNewPlayer('1d')"><i
-									class="fa-solid fa-database"></i></button>
+								placeholder="Slug" title="start.gg slug">
 						</div>
+						<img id="p1d-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 1)">
 					</div>
 				</div>
-				<div class="team-card__chars">
-					<img id="p1-character-change" class="csp" src="csp" alt="Character" title="Change character"
-						onclick="swapCharacter(this.id, 1)">
-					<img id="p1d-character-change" class="csp doubles-only" src="csp" alt="Character"
-						title="Change character" onclick="swapCharacter(this.id, 1)">
-				</div>
-				<div class="stepper" role="group" aria-label="Left score">
+				<div class="stepper" role="group" aria-label="Lowest port score">
 					<button type="button" class="stepper__btn" onclick="changeScore(-1,1)" aria-label="Decrease score">−</button>
 					<input type="number" id="p1-score-change" class="score change" min="0" max="99" inputmode="numeric"
-						value="{{team1.score}}" aria-label="Left score">
+						value="{{team1.score}}" aria-label="Lowest port score">
 					<button type="button" class="stepper__btn" onclick="changeScore(1,1)" aria-label="Increase score">+</button>
 				</div>
 			</section>
@@ -134,9 +137,9 @@
 					title="Set both scores to 0">Reset scores <i class="fas fa-undo"></i></button>
 			</div>
 
-			<section id="p2-info-change" class="team-card" aria-label="Right side">
+			<section id="p2-info-change" class="team-card" aria-label="Highest port">
 				<header class="team-card__head">
-					<span class="team-card__label">Right</span>
+					<span class="team-card__label">Highest port</span>
 					<div class="team-card__tools doubles-only">
 						<div class="team-colour-wrapper" role="group" aria-label="Team colour">
 							<button type="button" id="p2-red" class="team-colour red-colour" title="Red team"
@@ -154,54 +157,56 @@
 				</header>
 				<div class="players">
 					<div class="player">
-						<input type="text" id="p2-prefix" class="prefix" value="{{team2.players.[0].prefix}}"
-							placeholder="Prefix" title="Prefix">
+						<div class="player__flag">
+							<select class="flag" id="p2-flag" title="Country"></select>
+						</div>
 						<div class="name-field">
 							<input type="text" id="p2-name" class="name change" value="{{team2.players.[0].name}}"
 								placeholder="Player 1 name" autocomplete="off" onKeyUp="showResults(this.id, this.value)">
 							<div id="p2-autofill" class="autofill"></div>
 						</div>
 						<div class="player__meta">
-							<select class="flag" id="p2-flag" title="Country"></select>
+							<button type="button" id="t2p1-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('2')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p2-prefix" class="prefix" value="{{team2.players.[0].prefix}}"
+								placeholder="Prefix" title="Prefix">
 							<input type="text" id="p2-pronouns" class="pronouns" value="{{team2.players.[0].pronouns}}"
 								placeholder="Pronouns" title="Pronouns">
 							<input type="text" id="p2-slug" class="slug" value="{{team2.players.[0].slug}}"
-								placeholder="start.gg slug" title="start.gg slug">
-							<button type="button" id="t2p1-database" class="btn btn--icon database"
-								title="Save player to database" onclick="submitNewPlayer('2')"><i
-									class="fa-solid fa-database"></i></button>
+								placeholder="Slug" title="start.gg slug">
 						</div>
+						<img id="p2-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 2)">
 					</div>
 					<div class="player doubles-only">
-						<input type="text" id="p2d-prefix" class="prefix" value="{{team2.players.[1].prefix}}"
-							placeholder="Prefix" title="Prefix">
+						<div class="player__flag">
+							<select class="flag" id="p2d-flag" title="Country"></select>
+						</div>
 						<div class="name-field">
 							<input type="text" id="p2d-name" class="name change" value="{{team2.players.[1].name}}"
 								placeholder="Player 2 name" autocomplete="off" onKeyUp="showResults(this.id, this.value)">
 							<div id="p2d-autofill" class="autofill"></div>
 						</div>
 						<div class="player__meta">
-							<select class="flag" id="p2d-flag" title="Country"></select>
+							<button type="button" id="t2p2-database" class="btn btn--icon btn--sm database"
+								title="Save player to database" onclick="submitNewPlayer('2d')"><i
+									class="fa-solid fa-database"></i></button>
+							<input type="text" id="p2d-prefix" class="prefix" value="{{team2.players.[1].prefix}}"
+								placeholder="Prefix" title="Prefix">
 							<input type="text" id="p2d-pronouns" class="pronouns" value="{{team2.players.[1].pronouns}}"
 								placeholder="Pronouns" title="Pronouns">
 							<input type="text" id="p2d-slug" class="slug" value="{{team2.players.[1].slug}}"
-								placeholder="start.gg slug" title="start.gg slug">
-							<button type="button" id="t2p2-database" class="btn btn--icon database"
-								title="Save player to database" onclick="submitNewPlayer('2d')"><i
-									class="fa-solid fa-database"></i></button>
+								placeholder="Slug" title="start.gg slug">
 						</div>
+						<img id="p2d-character-change" class="csp" src="csp" alt="Character" title="Change character"
+							onclick="swapCharacter(this.id, 2)">
 					</div>
 				</div>
-				<div class="team-card__chars">
-					<img id="p2-character-change" class="csp" src="csp" alt="Character" title="Change character"
-						onclick="swapCharacter(this.id, 2)">
-					<img id="p2d-character-change" class="csp doubles-only" src="csp" alt="Character"
-						title="Change character" onclick="swapCharacter(this.id, 2)">
-				</div>
-				<div class="stepper" role="group" aria-label="Right score">
+				<div class="stepper" role="group" aria-label="Highest port score">
 					<button type="button" class="stepper__btn" onclick="changeScore(-1,2)" aria-label="Decrease score">−</button>
 					<input type="number" id="p2-score-change" class="score change" min="0" max="99" inputmode="numeric"
-						value="{{team2.score}}" aria-label="Right score">
+						value="{{team2.score}}" aria-label="Highest port score">
 					<button type="button" class="stepper__btn" onclick="changeScore(1,2)" aria-label="Increase score">+</button>
 				</div>
 			</section>
@@ -209,27 +214,34 @@
 			<div id="seat-wrapper" class="seats">
 				<span class="seats__label">Seats<small>left to right at the setup</small></span>
 				<div class="seats__row">
-					<div class="seat" id="p1-left-seat" index="{{seatOrdering.[0]}}">
-						<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
-						<span class="name">{{team1.players.[0].name}}</span>
-					</div>
-					<button type="button" class="btn btn--icon btn--ghost seat-changer doubles-only" id="left-seat-changer"
-						onclick="swapSeatTeam(1)" title="Swap these two seats"><i class="fa-solid fa-left-right"></i></button>
-					<div class="seat doubles-only" id="p1-right-seat" index="{{seatOrdering.[1]}}">
-						<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
-						<span class="name">{{team1.players.[1].name}}</span>
+					<div class="seat-pair">
+						<div class="seat" id="p1-left-seat" index="{{seatOrdering.[0]}}">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name">{{team1.players.[0].name}}</span>
+						</div>
+						<button type="button" class="btn btn--icon btn--ghost seat-changer doubles-only" id="left-seat-changer"
+							onclick="swapSeatTeam(1)" title="Swap these two seats" aria-label="Swap these two seats"><i
+								class="fa-solid fa-left-right"></i></button>
+						<div class="seat doubles-only" id="p1-right-seat" index="{{seatOrdering.[1]}}">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name">{{team1.players.[1].name}}</span>
+						</div>
 					</div>
 					<button type="button" class="btn btn--icon btn--ghost seat-changer seat-changer--sides"
-						onclick="swapSeatSides()" title="Swap seat sides"><i class="fa-solid fa-left-right"></i></button>
-					<div class="seat" id="p2-left-seat" index="{{seatOrdering.[2]}}">
-						<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
-						<span class="name">{{team2.players.[0].name}}</span>
-					</div>
-					<button type="button" class="btn btn--icon btn--ghost seat-changer doubles-only" id="right-seat-changer"
-						onclick="swapSeatTeam(2)" title="Swap these two seats"><i class="fa-solid fa-left-right"></i></button>
-					<div class="seat doubles-only" id="p2-right-seat" index="{{seatOrdering.[3]}}">
-						<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
-						<span class="name">{{team2.players.[1].name}}</span>
+						onclick="swapSeatSides()" title="Swap the left and right sides"
+						aria-label="Swap the left and right sides"><i class="fa-solid fa-arrow-right-arrow-left"></i></button>
+					<div class="seat-pair">
+						<div class="seat" id="p2-left-seat" index="{{seatOrdering.[2]}}">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name">{{team2.players.[0].name}}</span>
+						</div>
+						<button type="button" class="btn btn--icon btn--ghost seat-changer doubles-only" id="right-seat-changer"
+							onclick="swapSeatTeam(2)" title="Swap these two seats" aria-label="Swap these two seats"><i
+								class="fa-solid fa-left-right"></i></button>
+						<div class="seat doubles-only" id="p2-right-seat" index="{{seatOrdering.[3]}}">
+							<img class="stock-icon" src="static/img/melee/stock_icons/smash.png" alt="">
+							<span class="name">{{team2.players.[1].name}}</span>
+						</div>
 					</div>
 				</div>
 				<button type="button" id="seat-reset" class="btn btn--icon btn--ghost" onclick="resetSeats()"

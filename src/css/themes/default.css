@@ -41,9 +41,9 @@
 	--accent-strong: #25634a;
 	--text-on-accent: #10261d;
 
-	/* Highlight used while hovering a swap button */
-	--highlight: #ffffcc;
-	--highlight-soft: rgba(255, 255, 170, 0.3);
+	/* Glow on what a swap button will change, while it's hovered */
+	--highlight: #ffe680;
+	--highlight-glow: rgba(255, 220, 90, 0.5);
 
 	/* Team / port colours: line colour and dark card background */
 	--team-red: #f56262;
@@ -74,8 +74,9 @@
 	--primary-strong: #64b55e;
 	--text-on-primary: #1d3a1a;
 
-	/* Live indicator */
+	/* Output indicators: OBS streaming (live) or only recording (vod) */
 	--live: #ff4d4d;
+	--vod: #f7b77a;
 
 	/* start.gg */
 	--set-bg: #333366;
