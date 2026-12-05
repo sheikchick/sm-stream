@@ -1,181 +1,332 @@
-.row {
-	display: flex;
-	flex-direction: row;
-	border-radius: 5px;
-	align-items: center;
-    justify-content: center;
-}
-
-.column {
-	display: flex;
-	flex-direction: row;
-	border-radius: 5px;
-	align-items: center;
-    justify-content: center;
-}
-
-#main {
-    display: flex;
-    flex-direction: row;
-    gap: 20px;
-}
-
-.database {
-    display: flex;
-    flex-direction: column;
-    width: 780px;
-    gap: 5px;
-    margin-top: 35px;
-    padding-bottom: 20px;
-}
-
-.startgg {
-    display: flex;
-    flex-direction: column;
-    width: 200px;
-    align-items: center;
-    gap: 5px;
-    background-color: var(--element-bg-color);
-    padding: 5px;
-    border-radius: 5px;
-}
-
-#startgg-load-wrapper {
-    gap: 5px;
-}
-
-.startgg-button {
-    padding: 5px;
-    height: 30px;
-}
-
-#add, #filter {
-    width: 72px;
-}
-
-#bin {
-    width: 40px;
-}
-
-#tournament-slug {
-    width: 160px;
-}
-
-#status {
-    text-align: center;
-}
-
-#list {
-    margin-top: 10px;
-    text-align: left;
-    width: 180px;
-}
-
-.entry {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-}
-
-.entry.template {
-    position: fixed;
-    top: 5px;
-    margin-bottom: 6px;
-    border-radius: 5px;
-    background-color: var(--element-bg-color);
-}
-
-.entry.template>span {
-    text-align: center;
-    padding: 8px;
-}
-
-.entry>input {
-    padding: 8px;
-    font-size: 14px;
-}
-
 /*
+	Database page (/database). Builds on base.css (controls, panels, save
+	bar), the same as the Melee and Config pages.
 
-Have SUBMIT for each
-store the initial data in attributes to compare if submitting needed
-Have auto pronoun updater using start.gg
-
+	The player table on the left, start.gg import on the right (below it
+	on narrow screens).
 */
 
-.slug {
-    width: 70px;
-    text-align: center;
+.page {
+	max-width: 1180px;
 }
 
-.entry>.slug {
-    background-color: #DDD;
-    font-style: italic;
+/* ---------- Layout ---------- */
+
+#main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	align-items: start;
 }
 
-.entry.template>.slug {
-    background-color: RGBA(0,0,0,0)!important;
-    font-style: normal!important;
+@container page (min-width: 900px) {
+	#main {
+		grid-template-columns: minmax(0, 1fr) 300px;
+	}
+
+	.import-panel {
+		position: sticky;
+		top: var(--space-4);
+		max-height: calc(100vh - 2 * var(--space-4));
+	}
 }
 
-.prefix {
-    width: 90px;
+/* ---------- Players panel ---------- */
+
+.players-panel__head {
+	flex-wrap: wrap;
 }
 
-.name {
-    width: 150px;
+.players-panel__count {
+	color: var(--subtle);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
 }
 
-.country {
-    width: 110px;
+.players-panel__tools {
+	display: flex;
+	gap: var(--space-2);
+	margin-left: auto;
 }
 
-.pronouns {
-    width: 90px;
+.players-panel__tools .search {
+	width: 14rem;
+	min-height: var(--control-sm);
+	font-size: var(--fs-sm);
 }
 
-.character {
-    width: 24px;
-    background-color: white;
-    padding: 5px 4px 4px 4px;
-    border-radius: 5px;
+.players-panel__scope {
+	width: auto;
+	min-height: var(--control-sm);
+	font-size: var(--fs-sm);
 }
 
-.character:hover {
-    cursor: pointer;
-    background-color: #d0d0d7;
+.players {
+	padding: 0 var(--space-2) var(--space-2);
 }
 
-#character {
-    width: 24px;
-    padding: 4px;
+/* One grid for the header and every row so the columns line up */
+.player-row {
+	display: grid;
+	/* rem, not ch/em: the header row has a smaller font than the data rows */
+	grid-template-columns:
+		var(--control-sm) 5rem minmax(4rem, 7rem) minmax(7rem, 1fr)
+		3.2rem minmax(4rem, 7rem) var(--control-sm);
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-1);
+	border-radius: var(--radius);
 }
 
-.delete {
-    width: 40px;
-    height: 30px;
-    padding: 0;
+.player-row:not(.player-row--head):hover,
+.player-row:focus-within {
+	background-color: var(--surface-2);
 }
 
-.submit-wrapper {
-    width: 80px;
-    height: 30px;
+.player-row--head {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	padding-top: var(--space-2);
+	border-radius: 0;
+	background-color: var(--surface);
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
 }
 
-.submit {
-    display: none;
-    width: 80px;
-    height: 30px;
-    padding: 0;
+.player-row--head > :nth-child(5) {
+	text-align: center;
 }
 
-#submit-all {
-    display: block!important;
+/* Line the labels up with the text inside the fields below them */
+.player-row--head > :nth-child(3),
+.player-row--head > :nth-child(4),
+.player-row--head > :nth-child(6) {
+	padding-left: var(--space-2);
 }
 
-.clicked {
-    background-color: #F5C462;
-    border-bottom: 3px solid #f5b536;
+.player-row input[type="text"] {
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
+	font-size: var(--fs-sm);
+}
+
+.player-row input.player__name {
+	font-weight: 600;
+}
+
+.player__slug {
+	overflow: hidden;
+	color: var(--muted);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.player__character {
+	width: var(--control-sm);
+	height: var(--control-sm);
+	padding: 2px;
+	border-radius: var(--radius-sm);
+	background-color: var(--surface-3);
+	image-rendering: pixelated;
+	object-fit: contain;
+	cursor: pointer;
+	transition: background-color var(--ease), box-shadow var(--ease);
+}
+
+.player__character:hover {
+	background-color: var(--border);
+}
+
+.player__character:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
+.player__character.is-dirty {
+	box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.player-row {
+	--flag-picker-width: 3.2rem;
+	--flag-picker-height: var(--control-sm);
+}
+
+.player__flag {
+	display: flex;
+	justify-content: center;
+}
+
+.player-row .flag-picker {
+	padding: 0 var(--space-1);
+}
+
+.player-row .flag-picker__emoji {
+	font-size: var(--fs-lg);
+}
+
+.player-row .flag-picker__chevron {
+	display: none;
+}
+
+.player__delete {
+	color: var(--subtle);
+}
+
+.player__delete:hover {
+	color: var(--err);
+}
+
+.players__empty {
+	margin: 0;
+	padding: var(--space-5) var(--space-3);
+	color: var(--muted);
+	text-align: center;
+}
+
+/* ---------- start.gg import ---------- */
+
+.import-panel .panel__body {
+	min-height: 0;
+}
+
+.import__load {
+	display: flex;
+	gap: var(--space-2);
+}
+
+.import__status {
+	margin: 0;
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+/* Events to import from: a checklist, any game */
+.import__events {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.import__events-title {
+	margin-bottom: var(--space-1);
+	padding: 0;
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.import__event-list {
+	display: flex;
+	flex-direction: column;
+	max-height: 30vh;
+	margin: 0 calc(-1 * var(--space-2));
+	overflow-y: auto;
+}
+
+.import__event {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius);
+	cursor: pointer;
+	transition: background-color var(--ease);
+}
+
+.import__event:hover {
+	background-color: var(--surface-2);
+}
+
+.import__event input {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+
+.import__event-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.import__event-name {
+	font-size: var(--fs-sm);
+	font-weight: 600;
+}
+
+.import__event-detail {
+	color: var(--muted);
+	font-size: var(--fs-xs);
+}
+
+.import__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+
+.import__actions .btn {
+	flex: 1 1 0;
+}
+
+.import__list {
+	flex: 1 1 auto;
+	min-height: 0;
+	max-height: 50vh;
+	margin: 0;
+	padding: var(--space-2) var(--space-2) var(--space-2) 2.6em;
+	overflow-y: auto;
+	border-radius: var(--radius);
+	background-color: var(--surface-2);
+	font-size: var(--fs-sm);
+	line-height: 1.6;
+}
+
+.import__list li::marker {
+	color: var(--subtle);
+	font-variant-numeric: tabular-nums;
+}
+
+.import__prefix {
+	color: var(--muted);
+}
+
+/* ---------- Narrow screens ---------- */
+
+/* Drop the slug and pronoun columns; the slug shows as the row's tooltip */
+@container page (max-width: 640px) {
+	.player-row {
+		grid-template-columns:
+			var(--control-sm) minmax(3rem, 5rem) minmax(6rem, 1fr) 3.2rem var(--control-sm);
+	}
+
+	.player-row > :nth-child(2),
+	.player-row > :nth-child(6) {
+		display: none;
+	}
+
+	.players-panel__tools {
+		width: 100%;
+		margin-left: 0;
+	}
+
+	.players-panel__tools .search {
+		flex: 1;
+		width: auto;
+	}
 }

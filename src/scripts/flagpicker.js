@@ -227,6 +227,10 @@ function chooseFlag(name) {
 	const select = flagPopSelect;
 	closeFlagPop(true);
 	if (select && $(select).val() !== name) {
+		// A select may hold only its current country (the Database page's rows)
+		if (![...select.options].some((o) => o.value === name)) {
+			$("<option>").val(name).text(name).appendTo(select);
+		}
 		$(select).val(name).trigger("change");
 	}
 }

@@ -242,7 +242,8 @@ app.post("/updatePlayer", (req, res) => {
     if (!!req.body.player) {
         playerDB.addPlayer(req.body.player, (err, data, updated) => {
             if (err) {
-                res.sendStatus(200)
+                logging.error(`Failed to save player '${req.body.player.slug}' to database - ${err}`)
+                res.sendStatus(500)
             } else {
                 updated ?
                     logging.log(`Updated player '${data}' in database.`)

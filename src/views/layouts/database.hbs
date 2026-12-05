@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en" data-theme="default">
 
 <head>
 	<meta charset="utf-8">
@@ -11,59 +11,98 @@
 
 	<script src="scripts/database.js"></script>
 	<script src="scripts/flags.js"></script>
-	<script src="scripts/startgg.js"></script>
-
-	<script src="scripts/obs-ws.min.js"></script>
+	<script src="scripts/flagpicker.js"></script>
+	<script src="scripts/databasepage.js"></script>
 
 	<script src="scripts/fontawesome.min.js"></script>
 	<script src="scripts/solid.min.js"></script>
 	<script src="scripts/brands.min.js"></script>
 	<script>
-		var bestOfValue = "{{bestOf}}"
-		var tournament = "{{tournament}}"
 		var apiKey = "{{apiKey}}"
-		var obsPort = "{{obsPort}}"
-		var obsPassword = "{{obsPassword}}"
-		$(document).ready(function () {
-			getDB();
-			clickedListener();
-		});
 	</script>
-    <link rel="stylesheet" type="text/css" href="css/tokens.css">
-    <link rel="stylesheet" type="text/css" href="css/themes/default.css">
-    <link rel="stylesheet" type="text/css" href="css/common.css">
+	<link rel="stylesheet" type="text/css" href="css/fonts.css">
+	<link rel="stylesheet" type="text/css" href="css/tokens.css">
+	<link rel="stylesheet" type="text/css" href="css/themes/default.css">
+	<link rel="stylesheet" type="text/css" href="css/base.css">
 	<link rel="stylesheet" type="text/css" href="css/database.css">
+	<link rel="stylesheet" type="text/css" href="css/flagpicker.css">
 	<link rel="icon" href="favicon.ico">
 </head>
 
 <body>
 	{{> footer}}
-    <div id="main">
-        <div class="database" id="database">
-            <div class="entry template">
-				<div id="trash-spacer" style="width:40px"></div>
-                <span class="slug">Slug</span>
-				<span class="prefix">Prefix</span>
-                <span class="name">Name</span>
-                <span class="country">Country</span>
-                <span class="pronouns">Pronouns</span>
-                <span id="character">🦊</span>
-				<button id="submit-all" class="submit" onclick="submitAll()">Submit all</button>
-            </div>
-        </div>
-		<div class="startgg" id="startgg">
-			<img class="icon" id="startgg-icon" src="static/img/startgg.svg" alt="SGG" />
-			<input id="tournament-slug" placeholder="start.gg slug"></input>
-			<button class="startgg-button" onclick="load()">Load players</button>
-			<div id="startgg-load-wrapper" class="row">
-				<button id="add" class="startgg-button" onclick="addToDB(this.id)">Add</button>
-				<button id="filter" class="startgg-button" onclick="saveFilter(this.id)">Filter</button>
-			</div>
-			<span id="status"></span>
-			<span id="list"></span>
+	<div class="page">
+		<div id="main">
+			<section class="panel players-panel" aria-labelledby="players-title">
+				<header class="panel__head players-panel__head">
+					<h2 class="panel__title" id="players-title"><i class="fa-solid fa-database"></i>Players</h2>
+					<span id="player-count" class="players-panel__count"></span>
+					<div class="players-panel__tools">
+						<input type="search" id="player-search" class="search" placeholder="Search players"
+							aria-label="Search players" autocomplete="off" spellcheck="false">
+						<select id="player-scope" class="players-panel__scope" aria-label="Which players to show"
+							title="The active filter is set by Save as filter, or in Config → start.gg">
+							<option value="filter">Active filter</option>
+							<option value="all">All players</option>
+						</select>
+					</div>
+				</header>
+				<div class="players" role="table" aria-labelledby="players-title">
+					<div class="player-row player-row--head" role="row">
+						<span role="columnheader"><span class="sr-only">Character</span></span>
+						<span role="columnheader">Slug</span>
+						<span role="columnheader">Prefix</span>
+						<span role="columnheader">Name</span>
+						<span role="columnheader" title="Country"><i class="fa-solid fa-flag"></i></span>
+						<span role="columnheader">Pronouns</span>
+						<span role="columnheader"><span class="sr-only">Delete</span></span>
+					</div>
+					<div id="player-rows" role="rowgroup"></div>
+					<p id="players-empty" class="players__empty" hidden></p>
+				</div>
+			</section>
+
+			<aside class="panel import-panel" aria-labelledby="import-title">
+				<header class="panel__head">
+					<h2 class="panel__title" id="import-title"><span class="panel__icon panel__icon--startgg"
+							aria-hidden="true"></span>start.gg import</h2>
+				</header>
+				<div class="panel__body">
+					<form id="import-load" class="import__load" autocomplete="off">
+						<input type="text" id="tournament-slug" placeholder="start.gg slug or URL"
+							aria-label="start.gg tournament slug or URL" spellcheck="false">
+						<button type="submit" id="import-load-button" class="btn">Load</button>
+					</form>
+					<p id="import-status" class="import__status" role="status">Load a tournament, choose its events,
+						then add their players to the database or only show them on this page and in Melee
+						autocomplete.</p>
+					<fieldset id="import-events" class="import__events" hidden>
+						<legend class="import__events-title">Events</legend>
+						<div id="import-event-list" class="import__event-list"></div>
+					</fieldset>
+					<div class="import__actions">
+						<button type="button" id="import-add" class="btn btn--sm" disabled
+							title="Add new players and update existing ones">
+							<i class="fa-solid fa-user-plus"></i>Add to database</button>
+						<button type="button" id="import-filter" class="btn btn--sm" disabled
+							title="Only show these players here and in Melee autocomplete">
+							<i class="fa-solid fa-filter"></i>Save as filter</button>
+					</div>
+					<ol id="import-list" class="import__list" hidden></ol>
+				</div>
+			</aside>
 		</div>
-    </div>
+
+		<div class="action-bar">
+			<button type="button" id="save-players" class="btn update" disabled>
+				<i class="fa-solid fa-floppy-disk"></i>
+				<span class="update__label">Save</span>
+			</button>
+		</div>
+	</div>
 	<div id="characterSelect">
 		{{> characterChangeMelee}}
 	</div>
 </body>
+
+</html>
