@@ -1,253 +1,217 @@
-var info;
-var obs;
-var ip;
+/**
+ * Crews GUI (/crews).
+ *
+ * crews.json holds two crews (team1 / team2). Each has its main members
+ * (3 to 20), then its reserves, and `active`, the main member playing now.
+ * A main member with 0 stocks is eliminated. The server normalises the file
+ * (data.fixCrewsJSON), so this page only ever sees that shape.
+ *
+ * The page keeps a draft of both crews in `crews`. The "Playing now" editor
+ * (#p1-* / #p2-*, the same ids as the Melee page so autocomplete, the flag
+ * picker and the character picker work unchanged) always shows the active
+ * member, and readEditor() copies it back into the draft. Everything else
+ * (round, casters, seats, start.gg set) is read from its field on Update.
+ */
 
+const GAME = "melee"
+const CREW_MIN = 3
+const CREW_MAX = 20
+const MAX_PIPS = 8
+const MEMBER_FIELDS = ["slug", "name", "prefix", "pronouns", "country", "character", "colour", "stocks"]
+
+// The data as last saved / polled (server shape); match.js reads info.tournament for clips
+var info;
+var pendingCount = 0;
+
+// Used by startgg.js
 var tournamentName = ""
 var sets = [];
 var setPage = 0;
-
 var isDoubles = false;
-
 var startggSwapped = false;
 
-const phoneAspect = window.matchMedia("(max-aspect-ratio: 1/1), (max-width: 1000px)");
-
-var crew1 = []
-
-var crew2 = []
-
-function isMelee() {
-	return true;
-}
+// Draft and saved crews: { 1: { name, active, main: [member], reserves: [member] }, 2: ... }
+let crews = null
+let savedCrews = null
 
 $(document).ready(function () {
 	populateFlags();
 	obsConnect();
-	loadInitialChanges();
-	loadChanges();
-	updateSeatsLoop();
-	hoverListeners();
 	autocompleteListneners();
 	getDBAutocomplete();
+	toggleLiveStrip(localStorage.getItem("liveStripCollapsed") === "1");
+	$("#tournament-slug").val(localStorage.getItem("startggSlug") || "")
+	rosterListeners();
+	loadInitialChanges();
+	// Any edit, click or programmatic change re-reads the editors and re-checks what's unsent
+	$(document).on("input change click", () => setTimeout(refresh, 0));
+	$(window).on("beforeunload", (e) => {
+		if (pendingCount) {
+			e.preventDefault()
+			return ""
+		}
+	});
 });
 
-function hoverListeners() {
-	$("#swap-info").hover(highlightInfo, clearInfo)
-	if (!hideSwapAll) {
-		$("#swap-all, #swap-chars").css("opacity", "1")
-		$("#swap-chars").hover(highlightChars, clearChars)
-		$("#swap-all").hover(() => {
-			highlightInfo()
-			highlightChars()
-		}, () => {
-			clearInfo()
-			clearChars()
-		})
-	} else {
-		$("#swap-chars").css("opacity", 0)
-		$("#swap-chars").prop("disabled", true)
-		$("#swap-all").css("opacity", 0)
-		$("#swap-all").prop("disabled", true)
+/* ---------- Data ---------- */
+
+const clone = (value) => JSON.parse(JSON.stringify(value))
+
+const stocksPerPlayer = () => clampStocks($("#stocks-per-player").val(), info?.stocksPerPlayer || 4) || 1
+
+function clampStocks(value, fallback = 0) {
+	const n = parseInt(value)
+	return Number.isFinite(n) ? Math.min(Math.max(n, 0), 99) : fallback
+}
+
+function blankMember(n, stocks = stocksPerPlayer()) {
+	return { slug: "", name: "", prefix: "", pronouns: "", country: "", character: "", colour: "", port: n, stocks }
+}
+
+/** Server team → page crew */
+function fromServer(team) {
+	const players = clone(team.players)
+	return {
+		name: team.name,
+		active: team.active,
+		main: players.filter((p) => !p.reserve),
+		reserves: players.filter((p) => p.reserve)
 	}
 }
 
-function highlightInfo() {
-	gsap.to($("input.slug.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.prefix.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.pronouns.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($(".flag-picker"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.name.change"), { "background-color": "#FFFFCC", duration: 0.2 })
-	gsap.to($("input.crew"), { "background-color": "#FFFFCC", duration: 0.2 })
-
-}
-function clearInfo() {
-	gsap.to($("input.slug.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.prefix.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.pronouns.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($(".flag-picker"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.name.change"), { "background-color": "white", duration: 0.2 })
-	gsap.to($("input.crew"), { "background-color": "white", duration: 0.2 })
+/** Page crew → server team */
+function toServer(crew) {
+	return {
+		name: crew.name,
+		active: crew.active,
+		players: [
+			...crew.main.map((p) => ({ ...p, reserve: false })),
+			...crew.reserves.map((p) => ({ ...p, reserve: true }))
+		]
+	}
 }
 
-function highlightChars() {
-	gsap.to($(".csp.change"), { "background-color": "rgba(255,255,170,0.3)", duration: 0.2 })
+const crewTotal = (crew) => crew.main.reduce((sum, p) => sum + p.stocks, 0)
+const activeMember = (n) => crews[n].main[crews[n].active]
+
+function buildPayload() {
+	readEditors()
+	return {
+		team1: toServer(crews[1]),
+		team2: toServer(crews[2]),
+		casters: [1, 2].map((c) => ({
+			name: $(`#caster${c}-name`).val(),
+			pronouns: $(`#caster${c}-pronouns`).val()
+		})),
+		startgg: {
+			entrant1: { id: $("#startgg-p1-entrant").text(), name: $("#startgg-p1-name").text(), score: "" },
+			entrant2: { id: $("#startgg-p2-entrant").text(), name: $("#startgg-p2-name").text(), score: "" },
+			round: $("#startgg-set-round").text(),
+			setId: $("#startgg-set-id").text(),
+			startggSwapped: startggSwapped
+		},
+		seatOrdering: [$("#p1-left-seat").attr("index"), $("#p2-left-seat").attr("index")],
+		round: $("#round-change").val(),
+		tournament: $("#tournament-change").val(),
+		stocksPerPlayer: stocksPerPlayer()
+	}
 }
 
-function clearChars() {
-	gsap.to($(".csp.change"), { "background-color": "rgba(255,255,170,0)", duration: 0.2 })
-}
+/* ---------- Load and save ---------- */
 
-function obsConnect() {
-	obs = new OBSWebSocket();
-
-	ip = window.location.href.split(":")[1].substring(2);
-	obsUrl = "ws://" + ip + ":" + obsPort;
-
-	obs.connect(obsUrl, obsPassword)
-		.then(() => {
-			$("#obs-wrapper").css('display', 'flex');
-			obs.call('GetSceneList')
-				.then(function (value) {
-					$("#scene-box").css('display', 'flex')
-					value["scenes"].forEach(function (scene) {
-						$("#scenes").append(new Option(scene["sceneName"], scene["sceneName"]));
-					})
-					$("#scenes").val(value["current-scene"])
+function loadInitialChanges() {
+	fetch("/crews.json")
+		.then((response) => response.json())
+		.then((data) => {
+			setSaved(data)
+			crews = clone(savedCrews)
+			$("#round-change").val(data.round)
+			$("#tournament-change").val(data.tournament)
+			$("#stocks-per-player").val(data.stocksPerPlayer)
+			for (const c of [0, 1]) {
+				$(`#caster${c + 1}-name`).val(data.casters[c].name)
+				$(`#caster${c + 1}-pronouns`).val(data.casters[c].pronouns)
+			}
+			$("#p1-left-seat").attr("index", data.seatOrdering[0])
+			$("#p2-left-seat").attr("index", data.seatOrdering[1])
+			startggSwapped = data.startgg.startggSwapped
+			if (data.startgg.setId) {
+				showStartggSet({
+					entrant1: data.startgg.entrant1.id, name1: data.startgg.entrant1.name,
+					entrant2: data.startgg.entrant2.id, name2: data.startgg.entrant2.name,
+					round: data.startgg.round, setId: data.startgg.setId
 				})
+				loadInitialStartGG(data)
+			}
+			renderAll()
+			loadChanges()
 		})
-		.catch(err => {
-		});
+		.catch((e) => {
+			console.error("Couldn't load crews.json", e)
+			setTimeout(loadInitialChanges, 2000)
+		})
 }
 
-function hideColour(player, slot) {
-	$(`p${player}-colour${slot}`).attr("src", "");
-	$(`p${player}-colour${slot}`).hide();
-	$(`p${player}-stock${slot}`).attr("src", "");
-	$(`p${player}-stock${slot}` + slot).hide();
-};
+function setSaved(data) {
+	info = data
+	savedCrews = { 1: fromServer(data.team1), 2: fromServer(data.team2) }
+}
 
-function resetBackground(player) {
-	$(".css" + player).css("background-color", "transparent");
+/** Polls what's saved, for the on-stream strip and the unsent-changes marks */
+function loadChanges() {
+	fetch("/crews.json")
+		.then((response) => response.json())
+		.then((data) => {
+			setSaved(data)
+			renderLive()
+			refresh()
+		})
+		.catch((e) => console.log(e))
+		.finally(() => {
+			if (obs && !$("#obs-wrapper").prop("hidden")) {
+				getRecordStatus();
+			}
+			updateOutputBadge();
+			setTimeout(loadChanges, 1000)
+		})
 }
 
 function update() {
-	const updateController = new AbortController();
-	const showUpdateError = () => {
-		$(".update").css("background-color", "#F56262");
-		$(".update").css("border-bottom", "3px solid #F53535");
-		$(".update").text("Error ");
-		$(".update").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-		setTimeout(function () {
-			$(".update").css("background-color", "#CBFFC7");
-			$(".update").css("border-bottom", "3px solid #64B55E");
-			$(".update").text("Update ");
-			$(".update").append('<i class="fa fa-sync"></i>')
-		}, 2000);
+	const updateController = new AbortController()
+	const showUpdateResult = (state, text) => {
+		flashState(".update", state, 2000)
+		$(".update .update__label").text(text)
+		setTimeout(renderUpdateButton, 2050)
 	}
+	const showUpdateError = () => showUpdateResult("err", "Error")
 	const updateTimeout = setTimeout(() => {
 		updateController.abort()
 		showUpdateError()
 	}, 5000);
-	fetch("/update-melee-crews", {
+	const payload = buildPayload()
+	const sent = JSON.stringify(payload)
+	fetch("/update-crews", {
 		method: 'POST',
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({
-			crew1: {
-				name: $("#crew1-name").val(),
-				score: parseInt($("#p1-score-change").val()),
-				activePlayer: {
-					slug: $("#p1-slug").val(),
-					name: $("#p1-name").val(),
-					character: $("#p1-character-change").attr("character"),
-					colour: $("#p1-character-change").attr("colour"),
-					prefix: $("#p1-prefix").val(),
-					pronouns: $("#p1-pronouns").val(),
-					country: $("#p1-flag").find(":selected").val(),
-					port: info.crew1.activePlayer.port || 1
-				},
-				players: [
-					{
-						name: $("#t1-crew1").val(),
-						slug: $("#t1-crew1").attr("slug"),
-						alive: !$("#t1-crew1-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t1-crew2").val(),
-						slug: $("#t1-crew2").attr("slug"),
-						alive: !$("#t1-crew2-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t1-crew3").val(),
-						slug: $("#t1-crew3").attr("slug"),
-						alive: !$("#t1-crew3-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t1-crew4").val(),
-						slug: $("#t1-crew4").attr("slug"),
-						alive: !$("#t1-crew4-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t1-crew5").val(),
-						slug: $("#t1-crew5").attr("slug"),
-						alive: !$("#t1-crew5-toggle").hasClass("defeated")
-					}
-				]
-			},
-			crew2: {
-				name: $("#crew2-name").val(),
-				score: parseInt($("#p2-score-change").val()),
-				activePlayer: {
-					name: $("#p2-name").val(),
-					character: $("#p2-character-change").attr("character"),
-					colour: $("#p2-character-change").attr("colour"),
-					prefix: $("#p2-prefix").val(),
-					pronouns: $("#p2-pronouns").val(),
-					country: $("#p2-flag").find(":selected").val(),
-					port: info.crew2.activePlayer.port || 1
-				},
-				players: [
-					{
-						name: $("#t2-crew1").val(),
-						slug: $("#t2-crew1").attr("slug"),
-						alive: !$("#t2-crew1-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t2-crew2").val(),
-						slug: $("#t2-crew2").attr("slug"),
-						alive: !$("#t2-crew2-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t2-crew3").val(),
-						slug: $("#t2-crew3").attr("slug"),
-						alive: !$("#t2-crew3-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t2-crew4").val(),
-						slug: $("#t2-crew4").attr("slug"),
-						alive: !$("#t2-crew4-toggle").hasClass("defeated")
-					},
-					{
-						name: $("#t2-crew5").val(),
-						slug: $("#t2-crew5").attr("slug"),
-						alive: !$("#t2-crew5-toggle").hasClass("defeated")
-					}
-				]
-			},
-			casters: [
-				{
-					name: $("#caster1-name").val(),
-					pronouns: $("#caster1-pronouns").val()
-				},
-				{
-					name: $("#caster2-name").val(),
-					pronouns: $("#caster2-pronouns").val()
-				}
-			],
-			seatOrdering: [
-				$("#p1-left-seat").attr("index"),
-				$("#p1-right-seat").attr("index"),
-				$("#p2-left-seat").attr("index"),
-				$("#p2-right-seat").attr("index"),
-			],
-			round: $("#round-change").val(),
-			tournament: $("#tournament-change").val()
-		}),
+		body: sent,
 		signal: updateController.signal
 	}).then((response) => {
 		if (!response.ok) {
 			throw new Error(`Update failed: HTTP ${response.status}`)
 		}
+		return response.json()
+	}).then((data) => {
 		clearTimeout(updateTimeout)
-		$(".update").css("background-color", "#55F76B");
-		$(".update").css("border-bottom", "3px solid #349641");
-		$(".update").text("Updated ");
-		$(".update").append('<i class="fa-solid fa-thumbs-up"></i>')
-		setTimeout(function () {
-			$(".update").css("background-color", "#CBFFC7");
-			$(".update").css("border-bottom", "3px solid #64B55E");
-			$(".update").text("Update ");
-			$(".update").append('<i class="fa fa-sync"></i>')
-		}, 2000);
+		setSaved(data)
+		// Show what the server kept (it may have clamped something), unless
+		// there were more edits while the update was on its way
+		if (JSON.stringify(buildPayload()) === sent) {
+			crews = clone(savedCrews)
+			renderAll()
+		}
+		renderLive()
+		showUpdateResult("ok", "Updated")
+		refresh()
 	}).catch((e) => {
 		if (updateController.signal.aborted) {
 			return // the timeout already showed the error
@@ -258,867 +222,621 @@ function update() {
 	})
 }
 
-const bgColours = [
-	"rgb(68, 34, 34)",
-	"rgb(34, 34, 68)",
-	"rgb(102, 102, 34)",
-	"rgb(34, 68, 34)"
-]
+/* ---------- Rendering ---------- */
 
-const accentColours = [
-	"rgb(245, 98, 98)",
-	"rgb(98, 98, 245)",
-	"rgb(205, 165, 68)",
-	"rgb(98, 245, 98)"
-]
+function stockIcon(member) {
+	if (!member?.character) {
+		return "static/img/melee/stock_icons/smash.png"
+	}
+	return `static/img/melee/stock_icons/${member.character}/${member.colour || defaultColour(member.character)}.png`
+}
 
-function resolveTeamColour(colour) {
-	switch (colour) {
-		case "red":
-			return 0;
-		case "blue":
-			return 1;
-		case "green":
-			return 3;
-		default:
-			return 2;
+function defaultColour(character) {
+	return getDefaultIcon(character).split("/")[1].replace(".png", "")
+}
+
+function renderAll() {
+	for (const n of [1, 2]) {
+		$(`#crew${n}-name`).val(crews[n].name)
+		renderRoster(n)
+		fillEditor(n)
+	}
+	refresh()
+}
+
+/** Rebuild one crew's member and reserve lists from the draft */
+function renderRoster(n) {
+	const crew = crews[n]
+	const $members = $(`#crew${n}-members`).empty()
+	crew.main.forEach((member, i) => $members.append(memberRow(n, i, member, false)))
+	const $reserves = $(`#crew${n}-reserves`).empty()
+	crew.reserves.forEach((member, i) => $reserves.append(memberRow(n, i, member, true)))
+	$(`#crew${n}-members .member__remove`).prop("disabled", crew.main.length <= CREW_MIN)
+		.attr("title", crew.main.length <= CREW_MIN ? `A crew needs at least ${CREW_MIN} members` : "Remove from the crew")
+	$(`#crew${n}-count`).text(`${crew.main.length} / ${CREW_MAX}`)
+	$(`#p${n}-info-change`).toggleClass("has-reserves", crew.reserves.length > 0)
+}
+
+function memberRow(n, i, member, reserve) {
+	const $row = $(`<li class="member${reserve ? " member--reserve" : ""}">`)
+		.attr({ "data-crew": n, "data-index": i })
+	if (!reserve) {
+		$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__play">
+			<i class="fa-solid fa-play"></i></button>`)
+			.attr("aria-label", `Make member ${i + 1} the player playing now`))
+	}
+	$row.append($(`<img class="member__icon stock-icon" role="button" tabindex="0" alt="">`)
+		.attr({ id: `t${n}${reserve ? "r" : "m"}${i}-character-change`, title: "Change character" }))
+	$row.append($(`<input type="text" class="member__name" data-field="name" autocomplete="off" spellcheck="false">`)
+		.attr({ placeholder: reserve ? `Reserve ${i + 1}` : `Member ${i + 1}`, "aria-label": "Tag" }))
+	if (reserve) {
+		const $sub = $(`<select class="member__sub" aria-label="Sub in for a crew member">`)
+			.append(new Option("Sub in for…", ""))
+		crews[n].main.forEach((m, j) => $sub.append(new Option(m.name || `Member ${j + 1}`, j)))
+		$row.append($sub)
+	} else {
+		$row.append(`<span class="member__pips" aria-hidden="true"></span>`)
+		$row.append(`<span class="member__out">Out</span>`)
+		$row.append(`<div class="member__stocks" role="group" aria-label="Stocks left">
+			<button type="button" class="member__step" data-step="-1" aria-label="One stock fewer">−</button>
+			<input type="number" min="0" max="99" inputmode="numeric" data-field="stocks" aria-label="Stocks left">
+			<button type="button" class="member__step" data-step="1" aria-label="One stock more">+</button>
+		</div>`)
+	}
+	$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__remove">
+		<i class="fa-solid fa-xmark"></i></button>`)
+		.attr({ "aria-label": reserve ? "Remove reserve" : "Remove from the crew", title: reserve ? "Remove reserve" : null }))
+	updateRow($row, member)
+	return $row
+}
+
+/** Refresh a row's values and state without rebuilding it (keeps focus while typing) */
+function updateRow($row, member) {
+	const n = Number($row.attr("data-crew"))
+	const i = Number($row.attr("data-index"))
+	const reserve = $row.hasClass("member--reserve")
+	const $name = $row.find(".member__name")
+	if (!$name.is(":focus") && $name.val() !== member.name) {
+		$name.val(member.name)
+	}
+	const src = stockIcon(member)
+	const $icon = $row.find(".member__icon")
+	if ($icon.attr("src") !== src) {
+		$icon.attr("src", src)
+	}
+	$icon.attr({ character: member.character, colour: member.colour })
+	if (reserve) {
+		return
+	}
+	const active = crews[n].active === i
+	const out = member.stocks === 0
+	$row.toggleClass("is-active", active).toggleClass("is-out", out)
+	$row.find(".member__play").attr({
+		"aria-pressed": active ? "true" : "false",
+		title: active ? "Playing now" : "Make this the player playing now"
+	})
+	const $stocks = $row.find("input[data-field='stocks']")
+	if (!$stocks.is(":focus") && $stocks.val() !== String(member.stocks)) {
+		$stocks.val(member.stocks)
+	}
+	// One stock icon per stock, lost ones faded; too many to show past MAX_PIPS
+	const total = Math.max(stocksPerPlayer(), member.stocks)
+	const pipsKey = `${src}|${member.stocks}|${total}`
+	const $pips = $row.find(".member__pips")
+	if ($pips.attr("data-key") !== pipsKey) {
+		$pips.attr("data-key", pipsKey).empty()
+		if (total <= MAX_PIPS) {
+			for (let s = 0; s < total; s++) {
+				$pips.append($(`<img alt="">`).attr("src", src).toggleClass("is-lost", s >= member.stocks))
+			}
+		}
 	}
 }
 
-function fixPlayerColours() {
+/** Show the active member in the "Playing now" editor */
+function fillEditor(n) {
+	const member = activeMember(n)
+	$(`#p${n}-name`).val(member.name)
+	$(`#p${n}-prefix`).val(member.prefix)
+	$(`#p${n}-pronouns`).val(member.pronouns)
+	$(`#p${n}-slug`).val(member.slug)
+	$(`#p${n}-flag`).val(member.country ? fixCountry(member.country) : null)
+	$(`#p${n}-stocks-change`).val(member.stocks)
+	setEditorCharacter(n, member.character, member.colour)
+}
+
+function setEditorCharacter(n, character, colour) {
+	const $csp = $(`#p${n}-character-change`)
+	if (!character) {
+		$csp.attr({ src: "csp", character: "", colour: "" })
+		return
+	}
+	loadCharChange(`p${n}`, character, colour)
+}
+
+/** Copy the "Playing now" editor into the draft's active member */
+function readEditor(n) {
+	if (!crews) {
+		return
+	}
+	const member = activeMember(n)
+	member.name = $(`#p${n}-name`).val()
+	member.prefix = $(`#p${n}-prefix`).val()
+	member.pronouns = $(`#p${n}-pronouns`).val()
+	member.slug = $(`#p${n}-slug`).val()
+	// A stored country with no matching option leaves the select empty (null): keep it
+	const flag = $(`#p${n}-flag`).val()
+	if (flag !== null) {
+		member.country = flag
+	}
+	const $csp = $(`#p${n}-character-change`)
+	member.character = $csp.attr("character") || ""
+	member.colour = member.character ? $csp.attr("colour") || "" : ""
+	member.stocks = clampStocks($(`#p${n}-stocks-change`).val(), member.stocks)
+	crews[n].name = $(`#crew${n}-name`).val()
+}
+
+function readEditors() {
+	readEditor(1)
+	readEditor(2)
+}
+
+/** After any edit: sync the editors into the draft, then update everything derived from it */
+function refresh() {
+	if (!crews || !savedCrews) {
+		return
+	}
+	readEditors()
+	for (const n of [1, 2]) {
+		const crew = crews[n]
+		$(`#crew${n}-members .member`).each((i, row) => updateRow($(row), crew.main[i]))
+		$(`#crew${n}-reserves .member`).each((i, row) => updateRow($(row), crew.reserves[i]))
+		$(`#crew${n}-total`).text(crewTotal(crew))
+		const $stocks = $(`#p${n}-stocks-change`)
+		if (!$stocks.is(":focus") && $stocks.val() !== String(activeMember(n).stocks)) {
+			$stocks.val(activeMember(n).stocks)
+		}
+		$(`#crew${n}-next`).prop("disabled", !crew.main.some((m, i) => i !== crew.active && m.stocks > 0))
+	}
+	// Adding a member grows both crews, so it stops once both are full
+	const full = crews[1].main.length >= CREW_MAX && crews[2].main.length >= CREW_MAX
+	$(".roster__add--member").prop("disabled", full)
+		.attr("title", full ? `A crew has at most ${CREW_MAX} members` : "Add a member to both crews")
+	renderSeats()
+	markPendingChanges()
+}
+
+/** The on-stream strip shows what's saved, not the draft */
+function renderLive() {
 	if (!info) {
 		return
 	}
-	//background colours
-	p1ColourIndex = Math.min(info.crew1.activePlayer.port - 1, 3)
-	p2ColourIndex = Math.min(info.crew2.activePlayer.port - 1, 3)
-
-	$("#p1-info-change").css("background-color", bgColours[p1ColourIndex])
-	$("input.left").css("border-bottom", `2px solid ${accentColours[p1ColourIndex]}`)
-	$("input.left").attr("borderColor", accentColours[p1ColourIndex])
-	$("#p2-info-change").css("background-color", bgColours[p2ColourIndex])
-	$("input.right").css("border-bottom", `2px solid ${accentColours[p2ColourIndex]}`)
-	$("input.right").attr("borderColor", accentColours[p2ColourIndex])
-
-	//issues with choosing options on the select if the check isnt made prior
-	$("select.left").css("border-bottom") !== `2px solid ${accentColours[p1ColourIndex]}`
-		? $("select.left").css("border-bottom", `2px solid ${accentColours[p1ColourIndex]}`)
-		: "";
-	$("select.left").attr("borderColor") !== accentColours[p1ColourIndex]
-		? $("select.left").attr("borderColor", accentColours[p1ColourIndex])
-		: ""
-	$("select.right").css("border-bottom") !== `2px solid ${accentColours[p2ColourIndex]}`
-		? $("select.right").css("border-bottom", `2px solid ${accentColours[p2ColourIndex]}`)
-		: ""
-	$("select.right").attr("borderColor") !== accentColours[p2ColourIndex]
-		? $("select.right").attr("borderColor", accentColours[p2ColourIndex])
-		: ""
-}
-
-function fixSeatColour(index) {
-	switch (index) {
-		case "1":
-		case 1:
-		case "2":
-		case 2:
-			return $("#p1-info-change").css("background-color")
-		case "3":
-		case 3:
-		case "4":
-		case 4:
-			return $("#p2-info-change").css("background-color")
-		default:
-			return "#442222"
+	for (const n of [1, 2]) {
+		const team = info[`team${n}`]
+		const member = team.players[team.active]
+		$(`#crew${n}-name-actual`).text(team.name)
+		$(`#p${n}-name-actual`).text(member.name)
+		const src = stockIcon(member)
+		if ($(`#p${n}-character-actual`).attr("src") !== src) {
+			$(`#p${n}-character-actual`).attr("src", src)
+		}
+		$(`#p${n}-score-actual`).text(team.score)
 	}
-}
-
-function fixSeatAccent(index) {
-	switch (index) {
-		case "1":
-		case 1:
-		case "2":
-		case 2:
-			return $("input.left").attr("borderColor")
-		case "3":
-		case 3:
-		case "4":
-		case 4:
-			return $("input.right").attr("borderColor")
-		default:
-			return "#442222"
+	$("#round-actual").text(info.round)
+	const side = (n) => {
+		const team = info[`team${n}`]
+		return `${team.name}${team.players[team.active].name ? ` (${team.players[team.active].name})` : ""}`
 	}
+	$("#live-summary").text(`${side(1)}  ${info.team1.score} – ${info.team2.score}  ${side(2)}`)
 }
 
-function loadInitialChanges() {
-	$.ajax({
-		type: 'GET',
-		url: "/crews.json",
-		data: {},
-		success: function (response) {
-			info = fixCrews(response);
-			//flags
-			$("#p1-flag").val(info.crew1.activePlayer.country)
-			$("#p2-flag").val(info.crew2.activePlayer.country)
-			//player states
-			let index = 1;
-			for (let player of info.crew1.players) {
-				if (player.alive === false) {
-					toggleCrew(1, index)
+/* ---------- Pending changes ---------- */
+
+/**
+ * Mark what differs from what's saved and show the count on the Update
+ * button. A changed member counts once, however many of its fields changed.
+ */
+function markPendingChanges() {
+	const same = (a, b) => String(a ?? "") === String(b ?? "")
+	const checks = []
+	let count = 0
+	for (const n of [1, 2]) {
+		const crew = crews[n]
+		const saved = savedCrews[n]
+		const nameChanged = !same(crew.name, saved.name)
+		checks.push([`#crew${n}-name`, nameChanged])
+		if (nameChanged) {
+			count++
+		}
+		for (const [list, key] of [[crew.main, "main"], [crew.reserves, "reserves"]]) {
+			const savedList = saved[key]
+			const selector = key === "main" ? `#crew${n}-members` : `#crew${n}-reserves`
+			$(`${selector} .member`).each((i, row) => {
+				const was = savedList[i]
+				const member = list[i]
+				const changed = (field) => !was || !same(member[field], was[field])
+				$(row).find(".member__name").toggleClass("is-dirty", changed("name"))
+				$(row).find("input[data-field='stocks']").toggleClass("is-dirty", changed("stocks"))
+				$(row).find(".member__icon").toggleClass("is-dirty", changed("character") || changed("colour"))
+				if (MEMBER_FIELDS.some(changed)) {
+					count++
 				}
-				index++;
-			}
-			index = 1;
-			for (let player of info.crew2.players) {
-				if (player.alive === false) {
-					toggleCrew(2, index)
-				}
-				index++;
-			}
-		},
-		error: function (response) {
-			console.log(response)
-		},
-		timeout: 5000
+			})
+			// Removed members
+			count += Math.max(savedList.length - list.length, 0)
+		}
+		const activeChanged = crew.active !== saved.active
+		$(`#crew${n}-members .member__play`).each((i, el) => $(el).toggleClass("is-dirty", activeChanged && i === crew.active))
+		if (activeChanged) {
+			count++
+		}
+		// The editor against the same member as saved
+		const member = activeMember(n)
+		const was = saved.main[crew.active]
+		const $csp = $(`#p${n}-character-change`)
+		checks.push(
+			[`#p${n}-name`, !was || !same(member.name, was.name)],
+			[`#p${n}-prefix`, !was || !same(member.prefix, was.prefix)],
+			[`#p${n}-pronouns`, !was || !same(member.pronouns, was.pronouns)],
+			[`#p${n}-slug`, !was || !same(member.slug, was.slug)],
+			[`#p${n}-flag`, !was || !same(member.country, was.country)],
+			[`#p${n}-stocks-change`, !was || !same(member.stocks, was.stocks)],
+			[$csp, !was || !same(member.character, was.character) || !same(member.colour, was.colour)]
+		)
+	}
+	const otherChecks = [
+		["#round-change", !same($("#round-change").val(), info.round)],
+		["#tournament-change", !same($("#tournament-change").val(), info.tournament)],
+		["#stocks-per-player", !same(stocksPerPlayer(), info.stocksPerPlayer)],
+		["#caster1-name", !same($("#caster1-name").val(), info.casters[0].name)],
+		["#caster1-pronouns", !same($("#caster1-pronouns").val(), info.casters[0].pronouns)],
+		["#caster2-name", !same($("#caster2-name").val(), info.casters[1].name)],
+		["#caster2-pronouns", !same($("#caster2-pronouns").val(), info.casters[1].pronouns)],
+		["#p1-left-seat", !same($("#p1-left-seat").attr("index"), info.seatOrdering[0])],
+		["#p2-left-seat", !same($("#p2-left-seat").attr("index"), info.seatOrdering[1])],
+		[".current-set-card", !same($("#startgg-set-id").text(), info.startgg.setId) ||
+			startggSwapped !== info.startgg.startggSwapped]
+	]
+	for (const [el, dirty] of [...checks, ...otherChecks]) {
+		$(el).toggleClass("is-dirty", dirty)
+	}
+	// The editor's fields belong to a member already counted above
+	count += otherChecks.filter(([, dirty]) => dirty).length
+	pendingCount = count
+	renderUpdateButton()
+}
+
+/* ---------- Roster actions ---------- */
+
+function rosterListeners() {
+	const $lists = $(".roster__list")
+	const rowOf = (el) => {
+		const $row = $(el).closest(".member")
+		const n = Number($row.attr("data-crew"))
+		const i = Number($row.attr("data-index"))
+		const reserve = $row.hasClass("member--reserve")
+		return { $row, n, i, reserve, member: (reserve ? crews[n].reserves : crews[n].main)[i] }
+	}
+	$lists.on("click", ".member__play", (e) => {
+		const { n, i } = rowOf(e.currentTarget)
+		setActive(n, i)
 	})
-}
-
-function loadChanges() {
-	$.ajax({
-		type: 'GET',
-		url: "/crews.json",
-		data: {},
-		success: function (response) {
-			info = fixCrews(response);
-			//load team1 data
-			$("#p1-name-actual").attr("value", info.crew1.activePlayer.name)
-			loadCharActual("p1", info.crew1.activePlayer.character, info.crew1.activePlayer.colour)
-			if (document.getElementById("p1-score-actual").value != info.crew1.score) {
-				document.getElementById("p1-score-actual").value = info.crew1.score
-				document.getElementById("p1-score-change").value = info.crew1.score
-			}
-
-			//load team2 data
-			$("#p2-name-actual").attr("value", info.crew2.activePlayer.name)
-			loadCharActual("p2", info.crew2.activePlayer.character, info.crew2.activePlayer.colour)
-			if (document.getElementById("p2-score-actual").value != info.crew2.score) {
-				document.getElementById("p2-score-actual").value = info.crew2.score
-				document.getElementById("p2-score-change").value = info.crew2.score
-			}
-
-			//fixPlayerColours()
-
-			//casters
-			$("#caster1-name").attr("value", info.casters[0].name)
-			$("#caster1-pronouns").attr("value", info.casters[0].pronouns)
-			$("#caster2-name").attr("value", info.casters[1].name)
-			$("#caster2-pronouns").attr("value", info.casters[1].pronouns)
-
-			//load
-			$("#round-actual").attr("value", info.round)
-		},
-		error: function (response) {
-			console.log(response)
-		},
-		timeout: 5000
+	$lists.on("click", ".member__icon", (e) => swapCharacter(e.currentTarget.id))
+	$lists.on("keydown", ".member__icon", (e) => {
+		if (e.key === "Enter" || e.key === " ") {
+			e.preventDefault()
+			e.stopPropagation()
+			swapCharacter(e.currentTarget.id)
+		}
 	})
-	if (obs !== null) {
-		getRecordStatus();
-	}
-	setTimeout(loadChanges, 1000)
-}
-
-function fixCrews(crew) {
-	let newCrews = {
-		"crew1": {
-			"name": crew?.crew1?.name || "Crew 1",
-			"score": crew?.crew1?.score || 0,
-			"activePlayer": {
-				"slug": crew?.crew1?.activePlayer?.slug || "",
-				"name": crew?.crew1?.activePlayer?.name || "Player 1",
-				"character": crew?.crew1?.activePlayer?.character || "fox",
-				"colour": crew?.crew1?.activePlayer?.colour || "red",
-				"prefix": crew?.crew1?.activePlayer?.prefix || "",
-				"pronouns": crew?.crew1?.activePlayer?.pronouns || "",
-				"country": crew?.crew1?.activePlayer?.country || "UK",
-				"port": crew?.crew1?.activePlayer?.port || 1
-			},
-			"players": [
-				{
-					"name": crew?.crew1?.players?.[0]?.name || "Player 1",
-					"slug": crew?.crew1?.players?.[0]?.slug || "",
-					"alive": crew?.crew1?.players?.[0]?.alive
-				},
-				{
-					"name": crew?.crew1?.players?.[1]?.name || "Player 2",
-					"slug": crew?.crew1?.players?.[1]?.slug || "",
-					"alive": crew?.crew1?.players?.[1]?.alive
-				},
-				{
-					"name": crew?.crew1?.players?.[2]?.name || "Player 3",
-					"slug": crew?.crew1?.players?.[2]?.slug || "",
-					"alive": crew?.crew1?.players?.[2]?.alive
-				},
-				{
-					"name": crew?.crew1?.players?.[3]?.name || "Player 4",
-					"slug": crew?.crew1?.players?.[3]?.slug || "",
-					"alive": crew?.crew1?.players?.[3]?.alive
-				},
-				{
-					"name": crew?.crew1?.players?.[4]?.name || "Player 5",
-					"slug": crew?.crew1?.players?.[4]?.slug || "",
-					"alive": crew?.crew1?.players?.[4]?.alive
-				}
-			]
-		},
-		"crew2": {
-			"name": crew?.crew2?.name || "Crew 2",
-			"score": crew?.crew2?.score || 0,
-			"activePlayer": {
-				"slug": crew?.crew2?.activePlayer?.slug || "",
-				"name": crew?.crew2?.activePlayer?.name || "Player 1",
-				"character": crew?.crew2?.activePlayer?.character || "fox",
-				"colour": crew?.crew2?.activePlayer?.colour || "red",
-				"prefix": crew?.crew2?.activePlayer?.prefix || "",
-				"pronouns": crew?.crew2?.activePlayer?.pronouns || "",
-				"country": crew?.crew2?.activePlayer?.country || "UK",
-				"port": crew?.crew2?.activePlayer?.port || 1
-			},
-			"players": [
-				{
-					"name": crew?.crew2?.players?.[0]?.name || "Player 1",
-					"slug": crew?.crew2?.players?.[0]?.slug || "",
-					"alive": crew?.crew2?.players?.[0]?.alive
-				},
-				{
-					"name": crew?.crew2?.players?.[1]?.name || "Player 2",
-					"slug": crew?.crew2?.players?.[1]?.slug || "",
-					"alive": crew?.crew2?.players?.[1]?.alive
-				},
-				{
-					"name": crew?.crew2?.players?.[2]?.name || "Player 3",
-					"slug": crew?.crew2?.players?.[2]?.slug || "",
-					"alive": crew?.crew2?.players?.[2]?.alive
-				},
-				{
-					"name": crew?.crew2?.players?.[3]?.name || "Player 4",
-					"slug": crew?.crew2?.players?.[3]?.slug || "",
-					"alive": crew?.crew2?.players?.[3]?.alive
-				},
-				{
-					"name": crew?.crew2?.players?.[4]?.name || "Player 5",
-					"slug": crew?.crew2?.players?.[4]?.slug || "",
-					"alive": crew?.crew2?.players?.[4]?.alive
-				}
-			]
-		},
-		"casters": [
-			{
-				"name": crew?.casters?.[0]?.name || "",
-				"pronouns": crew?.casters?.[0]?.pronouns || "",
-			},
-			{
-				"name": crew?.casters?.[1]?.name || "",
-				"pronouns": crew?.casters?.[1]?.pronouns || "",
-			}
-		],
-		"seatOrdering": crew?.seatOrdering || ["1", "2", "3", "4"],
-		"round": crew?.round || "",
-		"tournament": crew?.tournament || ""
-	}
-	return newCrews;
-}
-
-function updateSeatsLoop() {
-	$(".seat").each((index, seat) => {
-		player = getSeatPlayer($(seat).attr("index"))
-		$(seat).find(".name").text(player.name)
-		$(seat).find(".stock-icon").attr('src', `static/img/melee/stock_icons/${player.character.character}/${player.character.colour}.png`)
-		$(seat).css("background-color", fixSeatColour($(seat).attr("index")))
+	// The picker shows a CSP: keep the character, show its stock icon
+	$lists.on("characterchange", ".member__icon", (e) => {
+		const { $row, n, i, reserve, member } = rowOf(e.currentTarget)
+		member.character = $(e.currentTarget).attr("character") || ""
+		member.colour = $(e.currentTarget).attr("colour") || ""
+		if (!reserve && crews[n].active === i) {
+			setEditorCharacter(n, member.character, member.colour)
+		}
+		$(e.currentTarget).removeAttr("src")
+		updateRow($row, member)
+		refresh()
 	})
-	$("#left-seat-changer").css("background-color", `${fixSeatAccent($("#p1-left-seat").attr("index"))}`)
-	$("#left-seat-changer").css("border-bottom", `3px solid ${$("#p1-left-seat").css("background-color")}`)
-
-	$("#right-seat-changer").css("background-color", `${fixSeatAccent($("#p2-left-seat").attr("index"))}`)
-	$("#right-seat-changer").css("border-bottom", `3px solid ${$("#p2-left-seat").css("background-color")}`)
-	fixPlayerColours()
-	setTimeout(updateSeatsLoop, 10)
-}
-
-function getSeatPlayer(index) {
-	let name;
-	let character;
-	switch (index) {
-		case "1":
-		case 1:
-			name = $("#p1-name").val();
-			character = $("#p1-character-change");
-			break;
-		case "3":
-		case 3:
-			name = $("#p2-name").val();
-			character = $("#p2-character-change");
-			break;
-		default:
-			return ""
-	}
-	return ({
-		name,
-		character: {
-			character: $(character).attr("character"),
-			colour: $(character).attr("colour")
+	$lists.on("input", ".member__name", (e) => {
+		const { n, i, reserve, member } = rowOf(e.currentTarget)
+		member.name = e.currentTarget.value
+		if (!reserve && crews[n].active === i) {
+			$(`#p${n}-name`).val(member.name)
+		}
+		if (!reserve) {
+			// Keep the reserves' "Sub in for…" lists in step with the names
+			$(`#crew${n}-reserves .member__sub option[value="${i}"]`).text(member.name || `Member ${i + 1}`)
+		}
+	})
+	$lists.on("input change", "input[data-field='stocks']", (e) => {
+		const { n, i, member } = rowOf(e.currentTarget)
+		setStocks(n, i, clampStocks(e.currentTarget.value, member.stocks), false)
+	})
+	$lists.on("click", ".member__step", (e) => {
+		const { n, i, member } = rowOf(e.currentTarget)
+		setStocks(n, i, clampStocks(member.stocks + Number($(e.currentTarget).attr("data-step"))))
+	})
+	$lists.on("click", ".member__remove", (e) => {
+		const { n, i, reserve } = rowOf(e.currentTarget)
+		removeMember(n, i, reserve)
+	})
+	$lists.on("change", ".member__sub", (e) => {
+		const { n, i } = rowOf(e.currentTarget)
+		const target = e.currentTarget.value
+		if (target !== "") {
+			subIn(n, i, Number(target))
 		}
 	})
 }
 
-function resetSeats() {
-	$(`#p1-left-seat`).attr("index", "1")
-	$(`#p1-right-seat`).attr("index", "2")
-	$(`#p2-left-seat`).attr("index", "3")
-	$(`#p2-right-seat`).attr("index", "4")
+/** Set a main member's stocks from the roster; the editor follows if it's the active member */
+function setStocks(n, i, stocks, updateInput = true) {
+	readEditor(n)
+	crews[n].main[i].stocks = stocks
+	if (crews[n].active === i) {
+		$(`#p${n}-stocks-change`).val(stocks)
+	}
+	if (updateInput) {
+		$(`#crew${n}-members .member[data-index="${i}"] input[data-field='stocks']`).val(stocks)
+	}
+	refresh()
 }
 
-function swapSeatSides() {
-	index1 = $(`#p1-left-seat`).attr("index")
-	index2 = $(`#p1-right-seat`).attr("index")
-	index3 = $(`#p2-left-seat`).attr("index")
-	index4 = $(`#p2-right-seat`).attr("index")
-	$(`#p1-left-seat`).attr("index", index3)
-	$(`#p1-right-seat`).attr("index", index4)
-	$(`#p2-left-seat`).attr("index", index1)
-	$(`#p2-right-seat`).attr("index", index2)
+function changeActiveStocks(n, delta) {
+	const $input = $(`#p${n}-stocks-change`)
+	$input.val(clampStocks(clampStocks($input.val()) + delta))
 }
 
-function changeScore(value, player) {
-	initialScore = $(`#p${player}-score-change`).val()
-	if ((parseInt(initialScore) <= 0 && value <= -1) || (parseInt(initialScore) >= 99 && value >= 1)) {
+function setActive(n, i) {
+	readEditor(n)
+	crews[n].active = i
+	fillEditor(n)
+	refresh()
+}
+
+/** Eliminate the active member and bring in the next one who still has stocks */
+function nextPlayer(n) {
+	readEditor(n)
+	const crew = crews[n]
+	crew.main[crew.active].stocks = 0
+	for (let step = 1; step < crew.main.length; step++) {
+		const i = (crew.active + step) % crew.main.length
+		if (crew.main[i].stocks > 0) {
+			crew.active = i
+			break
+		}
+	}
+	fillEditor(n)
+	refresh()
+}
+
+/**
+ * A reserve is added to crew n only. A member is added to both crews (each
+ * one that isn't full yet), since both crews play with the same size.
+ */
+function addMember(n, reserve) {
+	readEditors()
+	const grow = reserve ? [n] : [1, 2].filter((c) => crews[c].main.length < CREW_MAX)
+	if (!grow.length) {
 		return
 	}
-	$(`#p${player}-score-change`).val(parseInt(initialScore) + value)
-}
-
-function swapSides(info, characters) {
-	if (info) {
-		startggSwapped = !startggSwapped
-
-		let player1name = $("#p1-name").val();
-		let player2name = $("#p2-name").val();
-
-		let player1prefix = $("#p1-prefix").val();
-		let player2prefix = $("#p2-prefix").val();
-
-		let player1pronouns = $("#p1-pronouns").val();
-		let player2pronouns = $("#p2-pronouns").val();
-
-		let player1flag = $("#p1-flag").val();
-		let player2flag = $("#p2-flag").val();
-
-		let crew1 = getCrew(1)
-		let crew2 = getCrew(2)
-
-		$("#p1-name").val(player2name);
-		$("#p2-name").val(player1name);
-
-		$("#p1-prefix").val(player2prefix);
-		$("#p2-prefix").val(player1prefix);
-
-		$("#p1-pronouns").val(player2pronouns);
-		$("#p2-pronouns").val(player1pronouns);
-
-		$("#p1-flag").val(player2flag).change();
-		$("#p2-flag").val(player1flag).change();
-
-		setCrew(1, crew2)
-		setCrew(2, crew1)
-
+	for (const c of grow) {
+		(reserve ? crews[c].reserves : crews[c].main).push(blankMember(c))
+		renderRoster(c)
 	}
-	if (characters) {
-		p1 = {
-			character: $("#p1-character-change").attr("character"),
-			colour: $("#p1-character-change").attr("colour")
-		};
-		p2 = {
-			character: $("#p2-character-change").attr("character"),
-			colour: $("#p2-character-change").attr("colour")
-		};
-
-		$("#p1-character-change").attr("character", p2.character);
-		$("#p1-character-change").attr("colour", p2.colour);
-		$("#p1-character-change").attr("src", `static/img/melee/csp_icons/${p2.character}/${p2.colour}.png`);
-
-		$("#p2-character-change").attr("character", p1.character);
-		$("#p2-character-change").attr("colour", p1.colour);
-		$("#p2-character-change").attr("src", `static/img/melee/csp_icons/${p1.character}/${p1.colour}.png`);
-	}
+	refresh()
+	// Type the new name in the crew whose button was pressed (or the one that grew)
+	const focus = grow.includes(n) ? n : grow[0]
+	$(`#crew${focus}-${reserve ? "reserves" : "members"} .member:last-child .member__name`).trigger("focus")
 }
 
-function getCrew(id) {
-	return ({
-		name: $(`#crew${id}-name`).val(),
-		players: [
-			{
-				name: $(`#t${id}-crew1`).val(),
-				slug: $(`#t${id}-crew1`).attr("slug"),
-				defeated: $(`#t${id}-crew1-toggle`).hasClass("defeated")
-			},
-			{
-				name: $(`#t${id}-crew2`).val(),
-				slug: $(`#t${id}-crew2`).attr("slug"),
-				defeated: $(`#t${id}-crew2-toggle`).hasClass("defeated")
-			},
-			{
-				name: $(`#t${id}-crew3`).val(),
-				slug: $(`#t${id}-crew3`).attr("slug"),
-				defeated: $(`#t${id}-crew3-toggle1`).hasClass("defeated")
-			},
-			{
-				name: $(`#t${id}-crew4`).val(),
-				slug: $(`#t${id}-crew4`).attr("slug"),
-				defeated: $(`#t${id}-crew4-toggle`).hasClass("defeated")
-			},
-			{
-				name: $(`#t${id}-crew5`).val(),
-				slug: $(`#t${id}-crew5`).attr("slug"),
-				defeated: $(`#t${id}-crew5-toggle`).hasClass("defeated")
-			}
-		]
-	})
-}
-
-function setCrew(id, crew) {
-	$(`#crew${id}-name`).val(crew.name)
-
-	$(`#t${id}-crew1`).val(crew.players[0].name)
-	$(`#t${id}-crew2`).val(crew.players[1].name)
-	$(`#t${id}-crew3`).val(crew.players[2].name)
-	$(`#t${id}-crew4`).val(crew.players[3].name)
-	$(`#t${id}-crew5`).val(crew.players[4].name)
-
-	$(`#t${id}-crew1`).attr("slug", crew.players[0].slug)
-	$(`#t${id}-crew2`).attr("slug", crew.players[1].slug)
-	$(`#t${id}-crew3`).attr("slug", crew.players[2].slug)
-	$(`#t${id}-crew4`).attr("slug", crew.players[3].slug)
-	$(`#t${id}-crew5`).attr("slug", crew.players[4].slug)
-
-	$(`.toggle-crew.c${id}`).removeClass("defeated")
-
-	crew.players[0].defeated && $(`#t${id}-crew1-toggle`).addClass("defeated")
-	crew.players[1].defeated && $(`#t${id}-crew2-toggle`).addClass("defeated")
-	crew.players[2].defeated && $(`#t${id}-crew3-toggle`).addClass("defeated")
-	crew.players[3].defeated && $(`#t${id}-crew4-toggle`).addClass("defeated")
-	crew.players[4].defeated && $(`#t${id}-crew5-toggle`).addClass("defeated")
-}
-
-function swapTeam(n) {
-	player1Name = $(`#p${n}-name`).val();
-	player2Name = $(`#p${n}d-name`).val();
-
-	player1Pronouns = $(`#p${n}-pronouns`).val();
-	player2Pronouns = $(`#p${n}d-pronouns`).val();
-
-	player1flag = $(`#p${n}-flag`).val();
-	player2flag = $(`#p${n}d-flag`).val();
-
-	$(`#p${n}-name`).val(player2Name);
-	$(`#p${n}d-name`).val(player1Name);
-
-	$(`#p${n}-pronouns`).val(player2Pronouns);
-	$(`#p${n}d-pronouns`).val(player1Pronouns);
-
-	$(`#p${n}-flag`).val(player2flag).change();
-	$(`#p${n}d-flag`).val(player1flag).change();
-}
-
-function loadCrew(crewIndex, memberIndex) {
-	let slug = $(`#t${crewIndex}-crew${memberIndex}`).attr("slug")
-	let loser = lRegex.test($(`#p${crewIndex}-name`).val()) ? " (L)" : ""
-	if (slug) {
-		console.log(autocompletePlayers)
-		console.log(getPlayer(slug))
-		let player = autocompletePlayers.find((el) => {return el.slug === slug})
-		if (player) {
-			$(`#p${crewIndex}-slug`).val(player.slug || "")
-			$(`#p${crewIndex}-name`).val((player["name"] || "") + loser)
-			$(`#p${crewIndex}-prefix`).val(player.prefix || "")
-			$(`#p${crewIndex}-pronouns`).val(player.pronouns || "")
-			$(`#p${crewIndex}-flag`).val(fixCountry(player.country)).change();
-			if (player.character !== "") {
-				loadCharChange(`p${crewIndex}`, player.character, player.colour || undefined)
-			}
-		} else {
-			$(`#p${crewIndex}-name`).val($(`#t${crewIndex}-crew${memberIndex}`).val())
+function removeMember(n, i, reserve) {
+	readEditor(n)
+	const crew = crews[n]
+	if (reserve) {
+		crew.reserves.splice(i, 1)
+	} else {
+		if (crew.main.length <= CREW_MIN) {
+			return
 		}
-	} else {
-		$(`#p${crewIndex}-name`).val($(`#t${crewIndex}-crew${memberIndex}`).val())
+		crew.main.splice(i, 1)
+		if (i < crew.active || crew.active >= crew.main.length) {
+			crew.active = Math.max(crew.active - 1, 0)
+		}
+		fillEditor(n)
 	}
+	renderRoster(n)
+	refresh()
 }
 
-function toggleCrew(crewIndex, memberIndex) {
-	if ($(`#t${crewIndex}-crew${memberIndex}-toggle`).hasClass("defeated")) {
-		$(`#t${crewIndex}-crew${memberIndex}-toggle`).removeClass("defeated")
-	} else {
-		$(`#t${crewIndex}-crew${memberIndex}-toggle`).addClass("defeated")
-	}
+/** Swap reserve r into the crew in place of main member m, who becomes a reserve */
+function subIn(n, r, m) {
+	readEditor(n)
+	const crew = crews[n]
+	const incoming = crew.reserves[r]
+	const outgoing = crew.main[m]
+	incoming.stocks = outgoing.stocks
+	crew.main[m] = incoming
+	crew.reserves[r] = outgoing
+	renderRoster(n)
+	fillEditor(n)
+	refresh()
 }
+
+function swapCrews() {
+	readEditors();
+	[crews[1], crews[2]] = [crews[2], crews[1]]
+	for (const field of ["entrant", "name"]) {
+		const one = $(`#startgg-p1-${field}`).text()
+		$(`#startgg-p1-${field}`).text($(`#startgg-p2-${field}`).text())
+		$(`#startgg-p2-${field}`).text(one)
+	}
+	startggSwapped = !startggSwapped
+	renderAll()
+}
+
+function resetStocks() {
+	readEditors()
+	const stocks = stocksPerPlayer()
+	for (const n of [1, 2]) {
+		crews[n].main.forEach((m) => m.stocks = stocks)
+		$(`#p${n}-stocks-change`).val(stocks)
+	}
+	refresh()
+}
+
+/* ---------- Editor helpers (used by autocomplete.js, the pickers and the database button) ---------- */
 
 /**
- * Load character into slot
- * @param {String} player 1, 1d, 2, 2d
- * @param {*} character character
- * @param {*} colour colour
- */
-function loadCharActual(player, character = "empty", colour) {
-	const characterActual = $(`#${player}-character-actual`);
-	const characterChange = $(`#${player}-character-change`)
-	if (characterActual.attr("character") !== character || characterActual.attr("colour") !== colour) {
-		characterActual.attr("character", character);
-		characterActual.attr("colour", colour);
-		characterActual.attr("src", `static/img/melee/stock_icons/${character}/${colour}.png`);
-
-		characterChange.attr("character", character);
-		characterChange.attr("colour", colour);
-		characterChange.attr("src", `static/img/melee/csp_icons/${character}/${colour}.png`);
-	}
-}
-
-/**
- * Load character into slot for changing - use when not updating
- * @param {String} player p1, p1d, p2, p2d
- * @param {*} character character
- * @param {*} colour colour
+ * Show a character in the editor's CSP
+ * @param {String} player p1, p2
  */
 function loadCharChange(player, character, colour) {
 	if (!character) {
 		return
 	}
 	if (!colour) {
-		colour = getDefaultColour(character)
+		colour = defaultColour(character)
 	}
-	const characterChange = $(`#${player}-character-change`)
-	characterChange.attr("character", character);
-	characterChange.attr("colour", colour);
-	characterChange.attr("src", `static/img/melee/csp_icons/${character}/${colour}.png`);
+	$(`#${player}-character-change`).attr({
+		character, colour,
+		src: `static/img/${GAME}/csp_icons/${character}/${colour}.png`
+	})
 }
 
-function updateScene() {
-	newScene = $("#scenes :selected").text();
-	obs.call(
-		'SetCurrentProgramScene', { 'sceneName': newScene }
-	)
-		.then(function (value) {
-			console.log("Changed scene to '" + newScene + "'");
-		})
+function submitNewPlayer(index) {
+	submitPlayer({
+		"slug": $(`#p${index}-slug`).val(),
+		"name": $(`#p${index}-name`).val().replace(" (L)", ""),
+		"country": $(`#p${index}-flag`).val(),
+		"pronouns": $(`#p${index}-pronouns`).val(),
+		"character": $(`#p${index}-character-change`).attr("character"),
+		"colour": $(`#p${index}-character-change`).attr("colour")
+	})
 }
 
-function getRecordStatus() {
-	obs.call('GetRecordStatus')
-		.catch(() => false)
-		.then(({ outputActive }) => {
-			$.ajax({
-				type: 'GET',
-				url: "/recording-status",
-				data: {},
-				success: function (response) {
-					if (outputActive && response.recordingStatus) {
-						$("#ffmpeg-record").text("Recording...");
-						$("#ffmpeg-record").css("background-color", "#9146FF");
-						$("#ffmpeg-record").css("border-bottom", "3px solid #44158a");
-					} else {
-						$("#ffmpeg-record").text("Record");
-						$("#ffmpeg-record").css("background-color", "#FFFFFF");
-						$("#ffmpeg-record").css("border-bottom", "3px solid #AAA");
-					}
-				},
-				error: function (response) {
-					console.log(response)
-				},
-				timeout: 5000
-			})
-			$('#ffmpeg-record').prop('disabled', !outputActive);
-			$('#ffmpeg-clip').prop('disabled', !outputActive);
-		});
+/* ---------- Seats ---------- */
+/* Each seat's index is the crew sitting there (1 or 2); it shows that crew's active member */
+
+function renderSeats() {
+	$(".seat").each((key, seat) => {
+		const n = $(seat).attr("index") === "2" ? 2 : 1
+		const member = activeMember(n)
+		$(seat).attr("data-team", n)
+		$(seat).find(".name").text(member.name || crews[n].name)
+		const src = stockIcon(member)
+		const $icon = $(seat).find(".stock-icon")
+		if ($icon.attr("src") !== src) {
+			$icon.attr("src", src)
+		}
+	})
 }
 
-function clip() {
-	obs.call(
-		'GetRecordStatus'
-	)
-		.then(function (status) {
-			currentColor = $("#ffmpeg-clip").css("background-color");
-			currentStatus = $("#ffmpeg-clip").text();
-			currentBorder = $("#ffmpeg-clip").css("border-bottom");
-
-			if (!status.outputActive) {
-				console.log("OBS not recording")
-				$("#ffmpeg-clip").css("background-color", "#F56262");
-				$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-				setTimeout(function () {
-					$(".clip").attr("src", "static/img/clip.svg");
-					$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-				}, 2000);
-				return;
-			}
-
-			const recordController = new AbortController()
-			const recordTimeout = setTimeout(() => {
-				recordController.abort()
-				console.log("Horizontal clip: ERROR")
-				console.log("Vertical clip  : ERROR")
-				$("#ffmpeg-clip").css("background-color", "#F56262");
-				$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-				setTimeout(function () {
-					$(".clip").attr("src", "static/img/clip.svg");
-					$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-				}, 2000);
-				return;
-			}, 30000); // the server cuts two clips with ffmpeg before answering
-
-			$("#ffmpeg-clip").css("background-color", "#9146FF");
-			$("#ffmpeg-clip").css("border-bottom", "3px solid #44158a");
-
-			fetch("/save-clip", {
-				method: 'POST',
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					timecode: status.outputDuration,
-					tournament: info?.tournament || "default",
-				}),
-				signal: recordController.signal
-			})
-				.then((response) => {
-					clearTimeout(recordTimeout)
-					console.log(response.status)
-					if (response.status === 200) {
-						console.log("Horizontal clip: SAVED")
-						console.log("Vertical clip  : SAVED")
-						$(".clip").attr("src", "static/img/clip_shut.svg");
-						$("#ffmpeg-clip").css("background-color", "#55F76B");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #349641");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
-					} else if (response.status === 207) {
-						console.log("Horizontal clip: SAVED")
-						console.log("Vertical clip  : ERROR")
-						$(".clip").attr("src", "static/img/clip_shut.svg");
-						$("#ffmpeg-clip").css("background-color", "#f7a655");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #965b34");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
-					} else {
-						console.log("Horizontal clip: ERROR")
-						console.log("Vertical clip  : ERROR")
-						$("#ffmpeg-clip").css("background-color", "#F56262");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-						setTimeout(function () {
-							$(".clip").attr("src", "static/img/clip.svg");
-							$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-							$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-						}, 2000);
-					}
-				})
-				.catch((e) => {
-					if (recordController.signal.aborted) {
-						return // the timeout already showed the error
-					}
-					clearTimeout(recordTimeout)
-					console.error(e)
-					$("#ffmpeg-clip").css("background-color", "#F56262");
-					$("#ffmpeg-clip").css("border-bottom", "3px solid #F53535");
-					setTimeout(function () {
-						$(".clip").attr("src", "static/img/clip.svg");
-						$("#ffmpeg-clip").css("background-color", "#FFFFFF");
-						$("#ffmpeg-clip").css("border-bottom", "3px solid #AAA");
-					}, 2000);
-				})
-		})
-
+function swapSeatSides() {
+	const left = $("#p1-left-seat").attr("index")
+	$("#p1-left-seat").attr("index", $("#p2-left-seat").attr("index"))
+	$("#p2-left-seat").attr("index", left)
 }
 
-function showGetSets() {
-	$("#get-sets").show()
+function resetSeats() {
+	$("#p1-left-seat").attr("index", "1")
+	$("#p2-left-seat").attr("index", "2")
+}
+
+/* ---------- start.gg ---------- */
+
+/** For findStartGGSet: the two players playing now */
+function currentPlayerSlugs() {
+	readEditors()
+	return [activeMember(1).slug, activeMember(2).slug]
+}
+
+// findStartGGSet calls this to mark Grand Final losers; crews don't use "(L)"
+function fixLosers() { }
+
+function showStartggSet({ entrant1, name1, entrant2, name2, round, setId }) {
+	$("#startgg-p1-entrant").text(entrant1)
+	$("#startgg-p1-name").text(name1)
+	$("#startgg-p2-entrant").text(entrant2)
+	$("#startgg-p2-name").text(name2)
+	$("#startgg-set-round").text(round)
+	$("#startgg-set-id").text(setId)
+	$(".no-set").hide()
+	$("#current-set-wrapper-info>.wrapper").show()
 }
 
 /**
  * up : direction of page (true/false)
  */
 function showSets(up, showButtons) {
+	const MAXPERPAGE = 5;
 	$("#page-left").attr("onclick", `showSets(false, ${showButtons})`)
 	$("#page-right").attr("onclick", `showSets(true, ${showButtons})`)
-	if (showButtons) {
-		$(".startgg.button.save").show()
-	} else {
-		$(".startgg.button.save").hide()
-	}
-	const MAXPERPAGE = 5;
-	if (up) {
-		//check if going over the amount
-		maxIndex = setPage * MAXPERPAGE;
-		if (maxIndex < sets.length) {
-			setPage++;
+	const pages = Math.ceil(sets.length / MAXPERPAGE)
+	setPage = up ? Math.min(setPage + 1, Math.max(pages, 1)) : Math.max(setPage - 1, 1)
+	for (let x = 1; x <= MAXPERPAGE; x++) {
+		const index = x + (setPage - 1) * MAXPERPAGE - 1
+		const set = sets[index]
+		if (!set) {
+			$(`#set${x}`).css("display", "none")
+			continue
 		}
-		//should never occur but just in case
-		else if (setPage > Math.ceil(sets.length / MAXPERPAGE)) {
-			setPage = Math.ceil(sets.length / MAXPERPAGE);
-		}
-	} else {
-		//limit to 1
-		if (setPage > 1) {
-			setPage--;
-		}
-		//should never occur but just in case
-		else {
-			setPage = 1;
-		}
+		$(`#set${x}`).css("display", "flex").attr("set-index", index)
+		$(`#set${x}-name1`).text(sideName(set.player1))
+		$(`#set${x}-name2`).text(sideName(set.player2))
+		$(`#set${x}-round`).text(set.round)
 	}
-	for (x = 1; x <= MAXPERPAGE; x++) {
-		index = x + ((setPage - 1) * MAXPERPAGE) - 1;
-		if (typeof (sets.length) != "undefined") {
-			if (sets.length == 0 || index >= sets.length) {
-				$(`#set${x}`).css("display", "none");
-			} else if (sets?.[index] == undefined) {
-				//not ideal
-				$(`#set${x}`).css("display", "none");
-			} else {
-				$(`#set${x}`).css("display", "flex");
-				$(`#set${x}`).attr("set-index", index)
-
-				if (sets[index].player1.data.length > 2) {
-					$(`#set${x}-name1`).text(sets[index].player1.teamName)
-				} else if (sets[index].player1.data.length > 1) {
-					let names = []
-					for(let player of sets[index].player1.data) {
-						names.push(player.name)
-					}
-					$(`#set${x}-name1`).text(names.join(" / "))
-				} else {
-					$(`#set${x}-name1`).text(sets[index].player1.data[0].name)
-				}
-
-				if (sets[index].player2.data.length > 2) {
-					$(`#set${x}-name2`).text(sets[index].player2.teamName)
-				} else if (sets[index].player2.data.length > 1) {
-					let names = []
-					for(let player of sets[index].player2.data) {
-						names.push(player.name)
-					}
-					$(`#set${x}-name2`).text(names.join(" / "))
-				} else {
-					$(`#set${x}-name2`).text(sets[index].player2.data[0].name)
-				}
-
-				$(`#set${x}-round`).text(sets[index].round)
-			}
-		} else {
-			$(`#set${x}`).css("display", "none");
-		}
-	}
-	if (sets.length == 0) {
-		$(".set").hide()
-		$(".page-button").hide()
-	}
-
-	//Hide arrows based on page number
-	if (setPage == 1 || setPage == 0) {
-		$("#page-left").hide()
-	} else {
-		$("#page-left").show()
-	}
-	maxIndex = setPage * MAXPERPAGE;
-	if (maxIndex >= sets.length) {
-		$("#page-right").hide()
-	} else {
-		$("#page-right").show()
-	}
+	$("#page-left").toggle(setPage > 1)
+	$("#page-right").toggle(setPage < pages)
 }
+
+const sideName = (side) => side.teamName || side.data.map((p) => p.name).join(" / ")
 
 function loadSet(x) {
-	startggSwapped = false;
-
-	let setID = parseInt($(`#set${x}`).attr("set-index"))
-	let set = sets[setID]
-
-	let p1Loser = set.round === "Grand Final Reset" ? " (L)" : "";
-	let p2Loser = set.round.startsWith("Grand Final") ? " (L)" : "";
-
-	//if no data
-	if (!set.player1.data[0] || !set.player2.data[0]) {
+	const set = sets[parseInt($(`#set${x}`).attr("set-index"))]
+	if (!set) {
 		return
 	}
-
-	//crew 1 active player
-	let p1Data = set.player1.data[0]
-	$("#p1-slug").val(p1Data.slug)
-	$("#p1-name").val(p1Data.name + p1Loser)
-	$("#p1-prefix").val(p1Data.prefix)
-	$("#p1-pronouns").val(p1Data.pronouns)
-	$("#p1-flag").val(fixCountry(p1Data.country)).change();
-	if (isMelee()) {
-		let p1Db = getPlayer(p1Data.slug)
-		if (p1Db) {
-			if (p1Db.character !== "") {
-				loadCharChange("p1", p1Db.character, p1Db.colour || undefined)
-			}
+	const stocks = stocksPerPlayer()
+	const toMember = (n) => (player) => {
+		const member = {
+			...blankMember(n, stocks),
+			slug: player.slug,
+			name: player.name,
+			prefix: player.prefix,
+			pronouns: player.pronouns,
+			country: player.country ? fixCountry(player.country) : ""
 		}
-	}
-
-	//crew 2 active player
-	let p2Data = set.player2.data[0]
-	$("#p2-slug").val(p2Data.slug)
-	$("#p2-name").val(p2Data.name + p2Loser)
-	$("#p2-prefix").val(p2Data.prefix)
-	$("#p2-pronouns").val(p2Data.pronouns)
-	$("#p2-flag").val(fixCountry(p2Data.country)).change();
-	if (isMelee()) {
-		let p2Db = getPlayer(p2Data.slug)
-		if (p2Db) {
-			if (p2Db.character !== "") {
-				loadCharChange("p2", p2Db.character, p2Db.colour || undefined)
-			}
+		const db = getPlayer(player.slug)
+		if (db?.character) {
+			member.character = db.character
+			member.colour = db.colour || defaultColour(db.character)
 		}
+		return member
 	}
-
-	for (x = 0; x < 5; x++) {
-		let player = set.player1.data[x]
-		$(`#t1-crew${x + 1}`).val(player?.name || "")
-		$(`#t1-crew${x + 1}`).attr("slug", player?.slug || "")
-		player == undefined ? $(`#t1-crew${x + 1}-toggle`).addClass("defeated") : $(`#t1-crew${x + 1}-toggle`).removeClass("defeated")
+	for (const n of [1, 2]) {
+		const side = set[`player${n}`]
+		const main = side.data.map(toMember(n))
+		const reserves = (side.reserves || []).map(toMember(n))
+		// More players than a crew can have: the rest wait as reserves
+		reserves.unshift(...main.splice(CREW_MAX))
+		while (main.length < CREW_MIN) {
+			main.push(blankMember(n, stocks))
+		}
+		crews[n] = { name: sideName(side), active: 0, main, reserves }
 	}
-
-	for (x = 0; x < 5; x++) {
-		let player = set.player2.data[x]
-		$(`#t2-crew${x + 1}`).val(player?.name || "")
-		$(`#t2-crew${x + 1}`).attr("slug", player?.slug || "")
-		player == undefined ? $(`#t2-crew${x + 1}-toggle`).addClass("defeated") : $(`#t2-crew${x + 1}-toggle`).removeClass("defeated")
-	}
-
-	$("#crew1-name").val(set.player1.teamName)
-	$("#crew2-name").val(set.player2.teamName)
-
-	$("#p1-entrant").val(set.player1.entrant)
-	$("#p2-entrant").val(set.player1.entrant)
-
-	$("#p1-score-change").val(set.player1.data.length * 4)
-	$("#p2-score-change").val(set.player1.data.length * 4)
-
-	$("#tournament-change").val(set.tournament)
+	startggSwapped = false
+	showStartggSet({
+		entrant1: set.player1.entrantId, name1: sideName(set.player1),
+		entrant2: set.player2.entrantId, name2: sideName(set.player2),
+		round: set.round, setId: set.id
+	})
+	$("#tournament-change").val(set.tournament.replace(/[^a-z0-9 ]/gi, "-"))
 	$("#round-change").val(set.round)
-	$("#set-id").val(set.id)
-}
-
-function saveSet(x) {
-	startggSwapped = false;
-	$("#p1-entrant").val($(`#set${x}-name1`).attr("data-entrant"))
-	$("#p1-entrant-name").text($(`#set${x}-name1`).text())
-
-	$("#p2-entrant").val($(`#set${x}-name2`).attr("data-entrant"))
-	$("#p2-entrant-name").text($(`#set${x}-name2`).text())
-
-	$("#setID-input").val($(`#set${x}`).attr("data-id"))
+	renderAll()
+	showTab("match")
 }

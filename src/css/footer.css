@@ -105,7 +105,7 @@ body:has(> .app-nav) {
 }
 
 /*
-	Legacy: the Crews, Database, Tools and Config pages were built on this
+	Legacy: the Database, Tools and Config pages were built on this
 	global helper. Keep it until those pages are redesigned.
 */
 .row {

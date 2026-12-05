@@ -36,7 +36,11 @@ const enqueue = (file, task) => {
     return run;
 };
 
-const serialize = (file, data) => JSON.stringify(file === this.MELEE ? this.fixMeleeJSON(data) : data);
+const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(data)
+    : file === this.CREWS ? this.fixCrewsJSON(data)
+    : data;
+
+const serialize = (file, data) => JSON.stringify(normalise(file, data));
 
 /**
  * Write via a temp file and rename, so overlays polling the file never see it empty or half-written.
@@ -96,7 +100,7 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
             logging.error(`Failed to open ${file} - ${e}`)
             return {};
         })
-        .then((json) => file === this.MELEE ? this.fixMeleeJSON(json) : json)
+        .then((json) => normalise(file, json))
     : {};
 
 /**
@@ -249,4 +253,97 @@ exports.fixMeleeJSON = (info) => {
         "isHandwarmers": info?.isHandwarmers || false
     }
     return newInfo;
+}
+
+/* CREWS */
+
+exports.CREW_MIN = 3;
+exports.CREW_MAX = 20;
+const CREW_STOCKS = 4;
+
+const crewMember = (port, stocks) => ({
+    "slug": "",
+    "name": "",
+    "prefix": "",
+    "pronouns": "",
+    "country": "",
+    "character": "",
+    "colour": "",
+    "port": port,
+    "stocks": stocks,
+    "reserve": false
+});
+
+const stockCount = (value, fallback) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), 0), 99) : fallback;
+};
+
+/**
+ * Normalise crews.json. Each crew's players list holds its main members (CREW_MIN to CREW_MAX of them)
+ * followed by its reserves. A main member with 0 stocks is eliminated. `score` is always recomputed as
+ * the crew's stocks left, and `active` always points at a main member.
+ * New member fields go in crewMember(), new top-level fields below.
+ */
+exports.fixCrewsJSON = (info) => {
+    const stocksPerPlayer = Math.max(stockCount(info?.stocksPerPlayer, CREW_STOCKS), 1);
+    const fixCrew = (crew, number) => {
+        const port = number;
+        const members = (Array.isArray(crew?.players) ? crew.players : [])
+            .filter((p) => p && typeof p === "object")
+            .map((p) => {
+                const member = { ...crewMember(port, stocksPerPlayer), ...p };
+                for (const field of ["slug", "name", "prefix", "pronouns", "country", "character", "colour"]) {
+                    member[field] = String(member[field] ?? "");
+                }
+                member.port = Number(member.port) || port;
+                member.stocks = stockCount(member.stocks, stocksPerPlayer);
+                member.reserve = member.reserve === true;
+                return member;
+            });
+        let main = members.filter((p) => !p.reserve);
+        const reserves = members.filter((p) => p.reserve);
+        // Over the maximum: the extra members become reserves, so nobody is lost
+        reserves.unshift(...main.splice(this.CREW_MAX).map((p) => ({ ...p, reserve: true })));
+        // A new or reset file starts as a 5v5
+        const minimum = Array.isArray(crew?.players) ? this.CREW_MIN : 5;
+        while (main.length < minimum) {
+            main.push(crewMember(port, stocksPerPlayer));
+        }
+        const active = Number.isInteger(crew?.active) && crew.active >= 0 && crew.active < main.length
+            ? crew.active : 0;
+        return {
+            "name": String(crew?.name ?? `Crew ${number}`),
+            "score": main.reduce((sum, p) => sum + p.stocks, 0),
+            "active": active,
+            "players": [...main, ...reserves]
+        };
+    };
+    const entrant = (e) => ({
+        "id": e?.id || "",
+        "name": e?.name || "",
+        "score": e?.score || ""
+    });
+    const seats = Array.isArray(info?.seatOrdering) && info.seatOrdering.length === 2 &&
+        info.seatOrdering.every((s) => s === "1" || s === "2") && info.seatOrdering[0] !== info.seatOrdering[1]
+        ? info.seatOrdering : ["1", "2"];
+    return {
+        "team1": fixCrew(info?.team1, 1),
+        "team2": fixCrew(info?.team2, 2),
+        "casters": [0, 1].map((n) => ({
+            "name": info?.casters?.[n]?.name || "",
+            "pronouns": info?.casters?.[n]?.pronouns || ""
+        })),
+        "startgg": {
+            "entrant1": entrant(info?.startgg?.entrant1),
+            "entrant2": entrant(info?.startgg?.entrant2),
+            "round": info?.startgg?.round || "",
+            "setId": info?.startgg?.setId || "",
+            "startggSwapped": info?.startgg?.startggSwapped === true
+        },
+        "seatOrdering": seats,
+        "round": info?.round || "",
+        "tournament": info?.tournament || "",
+        "stocksPerPlayer": stocksPerPlayer
+    };
 }
