@@ -1,130 +1,211 @@
-$(document).ready(function(){
-	getSettings();
-});
+/*
+	Config page: renders config.json as one panel per top-level section and
+	saves it back to /write-config.
+
+	Every setting is a string; "true"/"false" ones are shown as switches.
+	Each input keeps its path in config.json (data-path), and saving rebuilds
+	the whole object from the loaded copy so key order is kept.
+*/
+
+let savedSettings = null
+
+// Header icon per top-level section; anything else gets a cog
+const SECTION_ICONS = {
+	"Web": '<i class="fa-solid fa-globe"></i>',
+	"Slippi": '<span class="panel__icon panel__icon--slippi"></span>',
+	"OBS": '<i class="fa-solid fa-video"></i>',
+	"start.gg": '<span class="panel__icon panel__icon--startgg"></span>',
+	"File Logging": '<i class="fa-solid fa-file-lines"></i>'
+}
+
+const isSection = (value) => value !== null && value !== undefined && value.constructor === Object
+const isBoolean = (value) => value === "true" || value === "false"
+const isShort = (key) => /\b(port|length)\b/i.test(key)
+const isSecret = (key) => /password|api key/i.test(key)
+
+$(document).ready(function () {
+	$("#settings").on("submit", function (e) {
+		e.preventDefault()
+		submitChanges()
+	})
+	$("#settings").on("input change", "[data-path]", markPendingChanges)
+	$("#settings").on("click", ".secret .btn", toggleSecret)
+	getSettings()
+})
 
 function getSettings() {
 	$.ajax({
-		type: 'GET',
+		type: "GET",
 		url: "/config.json",
-		data: {},
-		success: function(response) {
-			loadChanges(response)
-			//do something
+		dataType: "json",
+		timeout: 5000,
+		success: function (response) {
+			savedSettings = response
+			renderSettings(response)
 		},
-		error: function(response) {
+		error: function (response) {
+			$("#settings-panels").empty().append(
+				$("<p class='settings__message'></p>").text("Couldn't load config.json. Is the server running?")
+			)
 			console.log(response)
-		},
-		timeout: 5000
+		}
 	})
 }
 
-function loadChanges(settings) {
-	for(section in settings) {
-		sectionDiv = new sectionElement(section, settings[section], 1)
-		$("#left-wrapper").append(sectionDiv)
+function renderSettings(settings) {
+	let inputCount = 0
+	const $panels = $("#settings-panels").empty()
+
+	function fieldElement(key, value, path) {
+		const id = "setting-" + inputCount++
+		const $input = $("<input type='text' spellcheck='false'>")
+			.attr({ id, "data-path": JSON.stringify(path) })
+			.val(value)
+		const $field = $("<div class='field'></div>")
+			.toggleClass("field--short", isShort(key))
+			.append($("<label class='field__label'></label>").attr("for", id).text(key))
+		if (isSecret(key)) {
+			$input.attr("type", "password")
+			const $show = $("<button type='button' class='btn btn--icon btn--sm' aria-label='Show'><i class='fa-solid fa-eye'></i></button>")
+			$field.append($("<div class='secret'></div>").append($input, $show))
+		} else {
+			$field.append($input)
+		}
+		return $field
 	}
-	$("#left-wrapper").append("<button type='button' class='submit' onclick='submitChanges()'>Submit <i class='fa fa-arrow-up'></i></button>")
+
+	function toggleElement(key, value, path) {
+		const $input = $("<input type='checkbox' class='switch'>")
+			.attr("data-path", JSON.stringify(path))
+			.prop("checked", value === "true")
+		return $("<label class='toggle'></label>").append(
+			$("<span class='toggle__label'></span>").text(key),
+			$input
+		)
+	}
+
+	// Fields first, then switches, then nested groups, so a setting never
+	// looks like it belongs to the group above it
+	function fillBody($body, obj, path) {
+		const keys = Object.keys(obj)
+		const fields = keys.filter(k => !isSection(obj[k]) && !isBoolean(obj[k]))
+		const toggles = keys.filter(k => isBoolean(obj[k]))
+		const groups = keys.filter(k => isSection(obj[k]))
+		if (fields.length) {
+			$body.append($("<div class='settings-fields'></div>").append(
+				fields.map(k => fieldElement(k, obj[k], [...path, k]))
+			))
+		}
+		if (toggles.length) {
+			$body.append($("<div class='toggles'></div>").append(
+				toggles.map(k => toggleElement(k, obj[k], [...path, k]))
+			))
+		}
+		for (const k of groups) {
+			const $group = $("<section class='settings-group'></section>")
+				.append($("<h3 class='settings-group__title'></h3>").text(k))
+			fillBody($group, obj[k], [...path, k])
+			$body.append($group)
+		}
+	}
+
+	for (const section of Object.keys(settings)) {
+		if (!isSection(settings[section])) {
+			continue
+		}
+		const $title = $("<h2 class='panel__title'></h2>")
+			.append(SECTION_ICONS[section] || '<i class="fa-solid fa-gear"></i>')
+			.append($("<span></span>").text(section))
+		const $body = $("<div class='panel__body'></div>")
+		fillBody($body, settings[section], [section])
+		$panels.append(
+			$("<section class='panel'></section>").append(
+				$("<header class='panel__head'></header>").append($title),
+				$body
+			)
+		)
+	}
+	markPendingChanges()
 }
 
-let inputCount = 0
-
-// Layout contract with getSettingsObject: a section is a div whose child divs are
-// its items/subsections; an item div's second child is its input.
-function sectionElement(name, obj, depth) {
-	let sectionDiv = $(`<div class='section d${depth}'></div>`).attr("id", name)
-	sectionDiv.append($(`<span class='title section d${depth}'></span>`).text(name))
-	// Plain fields first, then subsections, so a field never looks like it belongs
-	// to the subsection rendered above it
-	const keys = Object.keys(obj)
-	const isSection = (k) => obj[k] !== null && obj[k].constructor == Object
-	for(const item of keys.filter(k => !isSection(k))) {
-		sectionDiv.append(itemElement(item, obj[item]))
-	}
-	for(const item of keys.filter(isSection)) {
-		sectionDiv.append(sectionElement(item, obj[item], depth+1))
-	}
-	return sectionDiv
+function inputValue(el) {
+	return el.type === "checkbox" ? String(el.checked) : $(el).val()
 }
 
-function itemElement(name, value) {
-	const inputId = "setting-" + (inputCount++)
-	let itemDiv = $("<div class='item'></div>").attr("id", name)
-	itemDiv.append($("<label class='title item'></label>").attr("for", inputId).text(name))
-	let input
-	if(value === "true" || value === "false") {
-		itemDiv.addClass("checkbox-item")
-		input = $("<input type='checkbox' class='input checkbox'>").prop("checked", value === "true")
-	} else {
-		input = $("<input type='text' class='input'>").val(value)
+function savedValue(path) {
+	return path.reduce((obj, key) => obj?.[key], savedSettings)
+}
+
+function markPendingChanges() {
+	let pending = 0
+	$("#settings [data-path]").each(function () {
+		const dirty = inputValue(this) !== String(savedValue(JSON.parse(this.dataset.path)) ?? "")
+		$(this).toggleClass("is-dirty", dirty)
+		if (dirty) {
+			pending++
+		}
+	})
+	$(".action-bar").attr("data-dirty", pending ? "" : null)
+	const $button = $(".update")
+	if ($button.attr("data-state")) {
+		return // showing Saved / Error for a moment
 	}
-	itemDiv.append(input.attr("id", inputId))
-	return itemDiv
+	$button.prop("disabled", !pending)
+	$button.find(".update__label").text(
+		pending ? `Save · ${pending} change${pending === 1 ? "" : "s"}` : "Save"
+	)
 }
 
-function isObject(el) {
-    return Object.prototype.toString.call(el) === '[object Object]';
+// The whole config, as loaded, with the page's values written over it
+function getSettingsObject() {
+	const data = structuredClone(savedSettings)
+	$("#settings [data-path]").each(function () {
+		const path = JSON.parse(this.dataset.path)
+		const parent = path.slice(0, -1).reduce((obj, key) => obj[key], data)
+		parent[path[path.length - 1]] = inputValue(this)
+	})
+	return data
 }
 
-function submitChanges(element) {
-	let data = getSettingsObject("#left-wrapper")
-	console.log(data)
+function submitChanges() {
+	if (!savedSettings) {
+		return
+	}
+	const data = getSettingsObject()
+	const $button = $(".update")
+	$button.prop("disabled", true)
 	$.ajax({
-		type: 'POST',
+		type: "POST",
 		url: "/write-config",
-		data: data,
-		success: function(response) {
-			$(".submit").css("background-color", "#55F76B");
-			$(".submit").css("border-bottom", "3px solid #349641");
-			$(".submit").text("Submitted ");
-			$(".submit").append('<i class="fa-solid fa-thumbs-up"></i>')
-			setTimeout(function () {
-				$(".submit").css("background-color", "#FFF");
-				$(".submit").css("border-bottom", "3px solid #AAA");
-				$(".submit").text("Submit ");
-				$(".submit").append(`<i class='fa fa-arrow-up'></i>`)
-			}, 2000);
-			console.log(response)
+		contentType: "application/json",
+		data: JSON.stringify(data),
+		timeout: 5000,
+		success: function () {
+			savedSettings = data
+			showResult("ok", "Saved", "fa-check")
 		},
-		error: function(response) {
-			$(".submit").css("background-color", "#F56262");
-			$(".submit").css("border-bottom", "3px solid #F53535");
-			$(".submit").text("Error ");
-			$(".submit").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-			setTimeout(function () {
-				$(".submit").css("background-color", "#FFF");
-				$(".submit").css("border-bottom", "3px solid #AAA");
-				$(".submit").text("Submit ");
-				$(".submit").append(`<i class='fa fa-arrow-up'></i>`)
-			}, 2000);
+		error: function (response) {
+			showResult("err", "Not saved, try again", "fa-triangle-exclamation")
 			console.log(response)
-		},
-		timeout: 5000
+		}
 	})
 }
 
-const containsDiv = (element) => {
-	for(let x of element) {
-		if($(x).is("div")) {
-			return true
-		}
-	}
-	return false;
+function showResult(state, label, icon) {
+	const $button = $(".update").prop("disabled", false)
+	flashState($button, state)
+	$button.find("svg, i").first().replaceWith(`<i class="fa-solid ${icon}"></i>`)
+	$button.find(".update__label").text(label)
+	setTimeout(() => {
+		$button.find("svg, i").first().replaceWith('<i class="fa-solid fa-floppy-disk"></i>')
+		markPendingChanges()
+	}, 2000)
 }
 
-function getSettingsObject(element) {
-	let json = {}
-	if (!containsDiv($(element).children())) {
-		let el = $(element).children()[1]
-		switch($(el).attr('type')) {
-			case 'checkbox':
-				return el.checked;
-			default:
-				return $(el).val();
-		}
-		
-	}
-	$(element).children("div").each((k,v) => {
-		json[$(v).attr("id")] = getSettingsObject(v)
-	})
-	return json;
+function toggleSecret() {
+	const $input = $(this).siblings("input")
+	const show = $input.attr("type") === "password"
+	$input.attr("type", show ? "text" : "password")
+	$(this).attr("aria-label", show ? "Hide" : "Show")
+		.find("svg, i").first().replaceWith(`<i class="fa-solid ${show ? "fa-eye-slash" : "fa-eye"}"></i>`)
 }

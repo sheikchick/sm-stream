@@ -1,36 +1,40 @@
 <!DOCTYPE html>
 
-<html>
+<html lang="en" data-theme="default">
 
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>sm-stream - Config</title>
 	<script src="scripts/jquery-3.4.1.min.js"></script>
+	<script src="scripts/common.js"></script>
 	<script src="scripts/settings.js"></script>
-	<script src="scripts/obs-ws.min.js"></script>
 
 	<script src="scripts/fontawesome.min.js"></script>
 	<script src="scripts/solid.min.js"></script>
 	<script src="scripts/brands.min.js"></script>
 
-	<script>
-		var bestOfValue = "{{bestOf}}"
-		var tournament = "{{tournament}}"
-		var apiKey = "{{apiKey}}"
-		var obsPort = "{{obsPort}}"
-		var obsPassword = "{{obsPassword}}"
-	</script>
+	<link rel="stylesheet" type="text/css" href="css/fonts.css">
 	<link rel="stylesheet" type="text/css" href="css/tokens.css">
 	<link rel="stylesheet" type="text/css" href="css/themes/default.css">
+	<link rel="stylesheet" type="text/css" href="css/base.css">
 	<link rel="stylesheet" type="text/css" href="css/settings.css">
 	<link rel="icon" href="favicon.ico">
 </head>
 
 <body>
 	{{> footer}}
-	<div id="left-wrapper">
-	</div>
-	<div id="right-wrapper">
+	<div class="page">
+		<form id="settings" class="settings" autocomplete="off" novalidate>
+			<div class="settings__panels" id="settings-panels"></div>
+			<div class="action-bar">
+				<button type="submit" class="btn update" disabled>
+					<i class="fa-solid fa-floppy-disk"></i>
+					<span class="update__label">Save</span>
+				</button>
+			</div>
+		</form>
 	</div>
 </body>
+
+</html>
