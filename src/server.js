@@ -286,7 +286,10 @@ app.post("/addPlayer", (req, res) => {
 });
 
 app.post("/saveFilter", (req, res) => {
-    if (!!req.body.players) {
+    if (!playerDB.isValidFilterSlug(req.body.slug)) {
+        logging.warn(`Database filter not saved - invalid name '${req.body.slug}'`);
+        res.status(400).send("Invalid filter name");
+    } else if (!!req.body.players) {
         playerDB.createFilter(req.body.players, req.body.slug, (err) => {
             if (err) {
                 logging.error(err)
