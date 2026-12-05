@@ -132,11 +132,21 @@ exports.removePlayer = (slug, fn) => {
         });
 }
 
+/** A filter is saved as <slug>.json, so the slug must be a plain name (as start.gg tournament slugs are), never a path */
+exports.isValidFilterSlug = (slug) => typeof slug === "string" && /^[A-Za-z0-9_-]+$/.test(slug);
+
+const filterPath = (slug) => {
+    if (!this.isValidFilterSlug(slug)) {
+        throw new Error(`Invalid database filter name '${slug}': use only letters, numbers, '-' and '_'`);
+    }
+    return this.FILTERSDIRECTORY + slug + ".json";
+};
+
 exports.getFilter = (fn) => {
     try {
         const slug = config["start.gg"]["Database filter"]
         if (!!slug) {
-            const filter = JSON.parse(fs.readFileSync(this.FILTERSDIRECTORY + slug + ".json"))
+            const filter = JSON.parse(fs.readFileSync(filterPath(slug)))
             fn(false, filter)
         } else {
             fn(true)
@@ -149,7 +159,7 @@ exports.getFilter = (fn) => {
 
 exports.createFilter = (players, slug, fn) => {
     try {
-        fs.writeFileSync(this.FILTERSDIRECTORY + slug + ".json", JSON.stringify(players));
+        fs.writeFileSync(filterPath(slug), JSON.stringify(players));
         fn(false)
     } catch (e) {
         fn(e)
