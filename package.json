@@ -20,6 +20,7 @@
   },
   "scripts": {
     "start": "node src/server.js",
+    "preview": "node scripts/preview.js",
     "package": "pkg .",
     "schema": "node scripts/fetchSchema.js"
   },

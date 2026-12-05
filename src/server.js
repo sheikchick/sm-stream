@@ -29,6 +29,11 @@ global.config;
 global.livestream;
 global.realtime;
 
+// Preview mode (`npm run preview`, see scripts/preview.js): a second copy of the app for checking
+// page changes next to the live one. It doesn't connect to OBS (server or browser), doesn't watch
+// the Slippi folder and only listens on this PC.
+global.preview = process.env.SM_STREAM_PREVIEW === "1";
+
 global.gameInProgress = false;
 global.timecode = "";
 global.currentSet = [];
@@ -37,7 +42,15 @@ const layoutsDir = path.join(__dirname, 'views/layouts');
 
 app.set('views', layoutsDir);
 app.set('view engine', 'hbs');
-hbs.registerPartials(path.join(__dirname, 'views/partials'));
+const partialsDir = path.join(__dirname, 'views/partials');
+hbs.registerPartials(partialsDir);
+if (preview) {
+    // Partials are otherwise read once at startup: re-read them so template edits show on refresh
+    app.disable('view cache');
+    app.use((req, res, next) => req.method === "GET" && !path.extname(req.path)
+        ? hbs.registerPartials(partialsDir, () => next())
+        : next());
+}
 
 app.use(favicon(path.join(__dirname, '../static/favicon.ico')));
 app.use(express.json());
@@ -123,7 +136,8 @@ function guiData(data) {
         ...data,
         hideSwapAll: config["Web"]["Hide 'Swap All'"],
         apiKey: config["start.gg"]["API key"],
-        obsPort: config["OBS"]["Websocket"]["Port"],
+        // Port 0 can't be connected to, so the preview's pages never reach the live OBS
+        obsPort: preview ? "0" : config["OBS"]["Websocket"]["Port"],
         obsPassword: config["OBS"]["Websocket"]["Password"],
     })
 
@@ -440,6 +454,13 @@ app.get(`/vs`, (req, res) => {
 async function startApp() {
     logging.log("Starting app")
     server?.close();
+    if (preview) {
+        const port = process.env.PORT || 5001;
+        server = app.listen(port, "127.0.0.1", () => {
+            logging.log(`Preview listening on http://127.0.0.1:${port} (no OBS, no Slippi watcher)`)
+        });
+        return;
+    }
     await loadObs()
     server = app.listen(config.Web.Port, () => {
         logging.log("Web application listening on port " + config.Web.Port)

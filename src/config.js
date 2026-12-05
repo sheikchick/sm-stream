@@ -71,6 +71,9 @@ exports.write = (data) => {
         .then(() => {
             logging.log("Config updated")
             global.config = data;
+            if (global.preview) {
+                return; // no OBS or Slippi watcher to restart
+            }
             if(ws["Host"] !== data["OBS"]["Websocket"]["Host"] 
                 || ws["Port"] !== data["OBS"]["Websocket"]["Port"] 
                 || ws["Password"] !== data["OBS"]["Websocket"]["Password"]) {
