@@ -99,14 +99,27 @@ exports.updateData = async (file, change) => {
  * slpprocess.js). `games` as checkSetEnd saves them, `timecode` where the set starts in the
  * recording (ms, or "" when unknown) and `recording` the file it was recording to then.
  * `inProgress` is true from a set's start until it's saved (the Melee page warns before
- * swapping characters then).
+ * swapping characters then). `heldVod` is a Grand Final whose VOD waits for its reset, to be
+ * cut as one VOD with it: { group, folder, tournamentName, players, recording }, or null.
  */
-exports.fixCurrentSet = (json) => ({
-    inProgress: json?.inProgress === true,
-    games: Array.isArray(json?.games) ? json.games : [],
-    timecode: Number.isFinite(json?.timecode) ? json.timecode : "",
-    recording: typeof json?.recording === "string" ? json.recording : ""
-});
+exports.fixCurrentSet = (json) => {
+    const held = json?.heldVod;
+    const validHeld = typeof held?.group === "string" && held.group !== ""
+        && this.isValidTournamentFolder(held.folder) && Array.isArray(held.players);
+    return {
+        inProgress: json?.inProgress === true,
+        games: Array.isArray(json?.games) ? json.games : [],
+        timecode: Number.isFinite(json?.timecode) ? json.timecode : "",
+        recording: typeof json?.recording === "string" ? json.recording : "",
+        heldVod: validHeld ? {
+            group: held.group,
+            folder: held.folder,
+            tournamentName: typeof held.tournamentName === "string" ? held.tournamentName : "",
+            players: held.players.map(String),
+            recording: typeof held.recording === "string" ? held.recording : ""
+        } : null
+    };
+};
 
 exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)

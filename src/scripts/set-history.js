@@ -7,6 +7,12 @@
 	Each set is addressed by its index in the file and sent along as the
 	page last saw it (`original`); the server refuses a change when the file
 	no longer matches, so the page reloads instead of hitting the wrong set.
+
+	Sets sharing a `vodGroup` (a Grand Final and its reset, in one recording)
+	are cut as one VOD, from the first one's start to the last one's end. They
+	share one card: one Start, End and recording, and Unlink instead of Delete.
+	Two Grand Final sets of the same players in the same recording that aren't
+	linked get a button between them to link them.
 */
 
 const API = "/set-history/tournaments"
@@ -74,6 +80,8 @@ $(document).ready(() => {
 		})
 		.on("click", ".set__save", function () { saveSet($(this).closest(".set-card")) })
 		.on("click", ".set__output", function () { outputSet($(this).closest(".set-card")) })
+		.on("click", ".set-link__link", function () { linkSets($(this).closest(".set-link")) })
+		.on("click", ".set__unlink", function () { unlinkSets($(this).closest(".set-card")) })
 
 	$("#recording-list")
 		.on("input", "input", function () {
@@ -214,7 +222,7 @@ function updateTournamentOption() {
 	if (!t) return
 	t.tournamentName = current.tournamentName
 	t.file = current.file
-	t.setCount = $("#set-list .set-card").length
+	t.setCount = setsIn($("#set-list .set-card"))
 	$("#tournament-select option").filter((i, o) => o.value === t.folder).text(tournamentOptionText(t))
 }
 
@@ -322,35 +330,169 @@ function teamName(team, doubles) {
 
 function renderSets(entries) {
 	const list = $("#set-list").empty()
-	for (const entry of entries) {
-		list.append(buildSet(entry))
+	for (const group of groupEntries(entries)) {
+		list.append(buildSet(group))
 	}
+	renderLinkOffers()
 	$("#output-all").prop("disabled", !entries.length)
 	applySearch()
 }
 
-function buildSet(entry) {
+/* ---------- Linked sets (one VOD) ---------- */
+
+/**
+ * Sort the entries into cards: sets linked by `vodGroup` and in the same
+ * recording share one card, at the first one's place (as vodOf on the server
+ * cuts them); any other set has a card of its own.
+ * @returns {object[][]} each card's entries, in file order
+ */
+function groupEntries(entries) {
+	const cards = []
+	const placed = new Set()
+	for (const entry of entries) {
+		if (placed.has(entry)) continue
+		const group = entry.set.vodGroup
+		const linked = group ? entries.filter((e) => e.set.vodGroup === group) : []
+		if (linked.length > 1 && linked.every((e) => e.set.vod === entry.set.vod)) {
+			linked.forEach((e) => placed.add(e))
+			cards.push(linked)
+		} else {
+			cards.push([entry])
+		}
+	}
+	return cards
+}
+
+/** A card's sets: [{ index, set }], two for linked sets */
+const entriesOf = (card) => card.data("entries")
+const isLinkedCard = (card) => entriesOf(card).length > 1
+
+const isGrandFinalRound = (set) => /grand final/i.test(set.round ?? "")
+
+/** The set's players without " (L)", e.g. "c:leo|Rain" */
+function playersOf(set) {
+	const doubles = isDoublesSet(set)
+	return [set.team1, set.team2]
+		.flatMap((team) => (team?.names ?? []).slice(0, doubles ? 2 : 1))
+		.map((name) => String(name ?? "").replace(/\s*\(L\)\s*$/, "").trim())
+		.sort().join("|")
+}
+
+/** Two cards in a row that could be a Grand Final and its reset in the same recording */
+function canLink(a, b) {
+	if (isLinkedCard(a) || isLinkedCard(b)) return false
+	const [setA, setB] = [entriesOf(a)[0].set, entriesOf(b)[0].set]
+	return setA.vod === setB.vod && isGrandFinalRound(setA) && isGrandFinalRound(setB) && playersOf(setA) === playersOf(setB)
+}
+
+/** Put a Link button between each two cards that could be linked */
+function renderLinkOffers() {
+	const list = $("#set-list")
+	list.find(".set-link").remove()
+	const cards = list.find(".set-card").toArray().map((c) => $(c))
+	for (let i = 1; i < cards.length; i++) {
+		if (canLink(cards[i - 1], cards[i])) {
+			cards[i].before($(`
+				<div class="set-link">
+					<button type="button" class="btn btn--sm btn--ghost set-link__link"
+						title="A Grand Final and its reset: cut them as one VOD, from the start of the first to the end of the second">
+						<i class="fa-solid fa-link"></i>Link as one VOD</button>
+				</div>`).data("cards", [cards[i - 1], cards[i]]))
+		}
+	}
+	updateLinkControls()
+}
+
+/** Hide a Link button when search hides a set next to it; no linking or unlinking during Output all */
+function updateLinkControls() {
+	$("#set-list .set-link").each(function () {
+		const bar = $(this)
+		bar.prop("hidden", bar.data("cards").some((c) => c.prop("hidden")))
+		bar.find("button").prop("disabled", !!batch)
+	})
+	$("#set-list .set__unlink").prop("disabled", !!batch)
+}
+
+/** The file has been written: it is tournament-sets.json now, even if it was an older file */
+function markFileSaved() {
+	current.file = "tournament-sets.json"
+	$("#tournament-file").text(current.file).attr("title", "")
+}
+
+/** Take the server's copies of the sets a change touched ({ index: set }) */
+function applyChanged(changed = {}) {
+	$("#set-list .set-card").each(function () {
+		for (const entry of entriesOf($(this))) {
+			if (entry.index in changed) entry.set = changed[entry.index]
+		}
+	})
+	markFileSaved()
+}
+
+/** Replace cards with new ones for the same sets, grouped again (after a link or unlink) */
+function regroup(oldCards) {
+	const fresh = groupEntries(oldCards.flatMap(entriesOf)).map(buildSet)
+	oldCards[0].before(fresh)
+	oldCards.forEach((c) => c.remove())
+	renderLinkOffers()
+	applySearch()
+	fresh.forEach(showPathEnds)
+	return fresh
+}
+
+async function linkSets(bar) {
+	const [a, b] = bar.data("cards")
+	if (a.hasClass("is-edited") || b.hasClass("is-edited")) {
+		setSetStatus(b, "Save or undo your changes before linking", "warn")
+		return
+	}
+	const [first, second] = [entriesOf(a)[0], entriesOf(b)[0]]
+	const button = bar.find(".set-link__link")
+	flashState(button, "busy", 0)
+	try {
+		const { changed } = await api("POST", `${tournamentUrl()}/sets/${first.index}/link`, {
+			original: first.set,
+			with: { index: second.index, original: second.set },
+		})
+		applyChanged(changed)
+		const [card] = regroup([a, b])
+		setSetStatus(card, "Linked: Output VOD cuts both sets as one VOD", "ok")
+	} catch (e) {
+		flashState(button, "err")
+		setSetStatus(b, conflictText(e), "err")
+	}
+}
+
+async function unlinkSets(card) {
+	if (card.hasClass("is-edited")) {
+		setSetStatus(card, "Save or undo your changes before unlinking", "warn")
+		return
+	}
+	const entry = entriesOf(card)[0]
+	const button = card.find(".set__unlink")
+	flashState(button, "busy", 0)
+	try {
+		const { changed } = await api("POST", `${tournamentUrl()}/sets/${entry.index}/unlink`, { original: entry.set })
+		applyChanged(changed)
+		const fresh = regroup([card])
+		setSetStatus(fresh.at(-1), "Unlinked: each set has its own times and VOD again", "ok")
+	} catch (e) {
+		flashState(button, "err")
+		setSetStatus(card, conflictText(e), "err")
+	}
+}
+
+/* ---------- Set cards ---------- */
+
+/**
+ * A card for one set, or for linked sets cut as one VOD: each set's round,
+ * players and games, then one Start (the first set's), End (the last set's)
+ * and recording. Linked sets have Unlink instead of Delete.
+ */
+function buildSet(entries) {
+	const linked = entries.length > 1
 	const card = $(`
 		<article class="set-card">
-			<header class="set__head">
-				<span class="set__round"></span>
-				<span class="set__teams">
-					<span class="set__team set__team--1"></span>
-					<span class="set__score"></span>
-					<span class="set__team set__team--2"></span>
-				</span>
-				<span class="set__kind"></span>
-				<div class="set__actions">
-					<button type="button" class="btn btn--sm set__save" disabled>
-						<i class="fa-solid fa-floppy-disk"></i>Save</button>
-					<button type="button" class="btn btn--sm btn--ghost set__output"
-						title="Cut this set's VOD from the recording">
-						<i class="fa-solid fa-scissors"></i>Output VOD</button>
-					<button type="button" class="btn btn--sm btn--ghost set__delete" title="Delete this set from the file">
-						<i class="fa-solid fa-trash"></i><span class="btn__label">Delete</span></button>
-				</div>
-			</header>
-			<ol class="games"></ol>
 			<div class="set__edit">
 				<label class="field set__time">
 					<span class="field__label">Start</span>
@@ -370,33 +512,74 @@ function buildSet(entry) {
 			</div>
 			<p class="set__status status" role="status"></p>
 		</article>`)
-	card.data("entry", entry)
-	confirmTwice(card.find(".set__delete"), () => deleteSet(card))
+	card.prepend(entries.map(() => $(`
+		<section class="set__part">
+			<header class="set__head">
+				<span class="set__round"></span>
+				<span class="set__teams">
+					<span class="set__team set__team--1"></span>
+					<span class="set__score"></span>
+					<span class="set__team set__team--2"></span>
+				</span>
+				<span class="set__kind"></span>
+			</header>
+			<ol class="games"></ol>
+		</section>`)))
+	card.find(".set__head").first().append($(`
+		<div class="set__actions">
+			<button type="button" class="btn btn--sm set__save" disabled>
+				<i class="fa-solid fa-floppy-disk"></i>Save</button>
+			<button type="button" class="btn btn--sm btn--ghost set__output">
+				<i class="fa-solid fa-scissors"></i>Output VOD</button>
+			${linked
+				? `<button type="button" class="btn btn--sm btn--ghost set__unlink"
+					title="Give each set its own times and VOD again (to delete one, or change the times between them)">
+					<i class="fa-solid fa-link-slash"></i>Unlink</button>`
+				: `<button type="button" class="btn btn--sm btn--ghost set__delete" title="Delete this set from the file">
+					<i class="fa-solid fa-trash"></i><span class="btn__label">Delete</span></button>`}
+		</div>`))
+	card.data("entries", entries).toggleClass("is-linked", linked)
+	if (linked) {
+		card.find(".set__start").attr("title", (i, t) => `The ${entries[0].set.round || "first set"}'s start. ${t}`)
+		card.find(".set__end").attr("title", (i, t) => `The ${entries.at(-1).set.round || "last set"}'s end. ${t}`)
+	} else {
+		confirmTwice(card.find(".set__delete"), () => deleteSet(card))
+	}
 	fillSet(card)
 	return card
 }
 
-/** Show a set's saved values in its card (on build and after a save) */
+/** The card's saved times: the first set's start and the last set's end (one set: its own) */
+function savedTimecodes(card) {
+	const entries = entriesOf(card)
+	return [entries[0].set.timecodes?.[0], entries.at(-1).set.timecodes?.[1]]
+}
+
+/** Show the card's saved values (on build and after a save) */
 function fillSet(card) {
-	const { set } = card.data("entry")
-	const doubles = isDoublesSet(set)
-	const games = Array.isArray(set.games) ? set.games : []
-	const won = [1, 2].map((team) => games.filter((g) => g?.winner === team).length)
-	const winner = set.winner || (won[0] > won[1] ? 1 : won[1] > won[0] ? 2 : 0)
+	const entries = entriesOf(card)
+	card.find(".set__part").each(function (i) {
+		const part = $(this)
+		const { set } = entries[i]
+		const doubles = isDoublesSet(set)
+		const games = Array.isArray(set.games) ? set.games : []
+		const won = [1, 2].map((team) => games.filter((g) => g?.winner === team).length)
+		const winner = set.winner || (won[0] > won[1] ? 1 : won[1] > won[0] ? 2 : 0)
 
-	card.find(".set__round").text(set.round || "No round")
-	card.find(".set__team--1").text(teamName(set.team1, doubles)).toggleClass("is-winner", winner === 1)
-	card.find(".set__team--2").text(teamName(set.team2, doubles)).toggleClass("is-winner", winner === 2)
-	card.find(".set__score").text(games.length ? `${won[0]} – ${won[1]}` : "vs")
-	card.find(".set__kind").text(doubles ? "Doubles" : "Singles")
-	card.find(".games").empty().append(games.map(buildGame))
+		part.find(".set__round").text(set.round || "No round")
+		part.find(".set__team--1").text(teamName(set.team1, doubles)).toggleClass("is-winner", winner === 1)
+		part.find(".set__team--2").text(teamName(set.team2, doubles)).toggleClass("is-winner", winner === 2)
+		part.find(".set__score").text(games.length ? `${won[0]} – ${won[1]}` : "vs")
+		part.find(".set__kind").text(doubles ? "Doubles" : "Singles")
+		part.find(".games").empty().append(games.map(buildGame))
+	})
 
-	const [start, end] = set.timecodes ?? [0, 0]
+	const [start, end] = savedTimecodes(card)
 	card.find(".set__start").val(formatTime(start, Math.floor)).data("shown", formatTime(start, Math.floor))
 	card.find(".set__end").val(formatTime(end, Math.ceil)).data("shown", formatTime(end, Math.ceil))
-	card.find(".set__vod-path").val(set.vod ?? "")
+	card.find(".set__vod-path").val(entries[0].set.vod ?? "")
 	card.find("input").removeClass("is-dirty is-invalid")
-	setSetVodFound(card, recordingExists(set.vod))
+	setSetVodFound(card, recordingExists(entries[0].set.vod))
 	markSet(card)
 }
 
@@ -433,16 +616,19 @@ function setSetVodFound(card, exists) {
 	card.data("vodExists", exists)
 	setBadge(card.find(".set__vod .badge"), exists)
 	card.find(".set__output").prop("disabled", !exists || !!batch)
-		.attr("title", exists ? "Cut this set's VOD from the recording" : "The recording is missing: fix its path first")
+		.attr("title", !exists ? "The recording is missing: fix its path first"
+			: isLinkedCard(card) ? "Cut one VOD of both sets, from the Start to the End"
+			: "Cut this set's VOD from the recording")
 }
 
 /**
  * The card's timecodes as ms, or an error message. A field still showing what
  * it was filled with keeps the exact saved ms, so saving never rounds them.
+ * Linked sets keep the times between them (the first set's end, the last
+ * one's start), so the Start and End must stay on the right side of those.
  */
 function readTimecodes(card) {
-	const { set } = card.data("entry")
-	const saved = set.timecodes ?? [0, 0]
+	const saved = savedTimecodes(card)
 	const result = []
 	for (const [i, selector] of [[0, ".set__start"], [1, ".set__end"]]) {
 		const input = card.find(selector)
@@ -455,6 +641,16 @@ function readTimecodes(card) {
 		result.push(ms)
 	}
 	if (result[1] <= result[0]) return { error: "The end must be after the start" }
+	if (isLinkedCard(card)) {
+		const entries = entriesOf(card)
+		const [first, last] = [entries[0].set, entries.at(-1).set]
+		if (!(result[0] < first.timecodes?.[1])) {
+			return { error: `The start must be before the end of the ${first.round || "first set"} (${formatTime(first.timecodes?.[1], Math.ceil)}). Unlink to change the times between the sets.` }
+		}
+		if (!(result[1] > last.timecodes?.[0])) {
+			return { error: `The end must be after the start of the ${last.round || "last set"} (${formatTime(last.timecodes?.[0], Math.floor)}). Unlink to change the times between the sets.` }
+		}
+	}
 	return { timecodes: result }
 }
 
@@ -464,13 +660,12 @@ function readTimecodes(card) {
  * the way to "915" would be.
  */
 function markSet(card, typing = false) {
-	const { set } = card.data("entry")
 	const start = card.find(".set__start")
 	const end = card.find(".set__end")
 	const vod = card.find(".set__vod-path")
 	start.toggleClass("is-dirty", start.val().trim() !== start.data("shown"))
 	end.toggleClass("is-dirty", end.val().trim() !== end.data("shown"))
-	vod.toggleClass("is-dirty", vod.val().trim() !== (set.vod ?? ""))
+	vod.toggleClass("is-dirty", vod.val().trim() !== (entriesOf(card)[0].set.vod ?? ""))
 	for (const input of [start, end]) {
 		const invalid = input.val().trim() !== input.data("shown") && parseTime(input.val()) === null
 		if (!typing || !invalid) input.toggleClass("is-invalid", invalid)
@@ -490,19 +685,20 @@ function confirmDiscard() {
 	return !dirtyCards().length || confirm("Discard your unsaved set edits?")
 }
 
+/** Save the card: Start to the first set, End to the last, the recording to all of them */
 async function saveSet(card) {
-	const entry = card.data("entry")
+	const entries = entriesOf(card)
 	const { timecodes, error } = readTimecodes(card)
 	const vod = card.find(".set__vod-path").val().trim()
 	if (error || !vod || !card.hasClass("is-edited")) return
 	const button = card.find(".set__save")
+	const body = { timecodes, vod, original: entries[0].set }
+	if (entries.length > 1) body.linked = { index: entries.at(-1).index, original: entries.at(-1).set }
 	flashState(button, "busy", 0)
 	try {
-		const result = await api("POST", `${tournamentUrl()}/sets/${entry.index}`, { timecodes, vod, original: entry.set })
-		entry.set = result.set
-		addRecording(result.set.vod, result.vodExists)
-		current.file = "tournament-sets.json"
-		$("#tournament-file").text(current.file).attr("title", "")
+		const result = await api("POST", `${tournamentUrl()}/sets/${entries[0].index}`, body)
+		applyChanged(result.changed)
+		addRecording(vod, result.vodExists)
 		fillSet(card)
 		setSetVodFound(card, result.vodExists)
 		showPathEnds(card)
@@ -520,20 +716,22 @@ function addRecording(path, exists) {
 	current.recordings.push({ path, exists, setCount: 0 })
 }
 
+/** Delete a set (linked sets have no Delete: they are unlinked first) */
 async function deleteSet(card) {
-	const entry = card.data("entry")
+	const entry = entriesOf(card)[0]
 	const button = card.find(".set__delete")
 	flashState(button, "busy", 0)
 	try {
 		await api("DELETE", `${tournamentUrl()}/sets/${entry.index}`, { original: entry.set })
 		// Later sets move up one place in the file
 		$("#set-list .set-card").each(function () {
-			const other = $(this).data("entry")
-			if (other.index > entry.index) other.index--
+			for (const other of entriesOf($(this))) {
+				if (other.index > entry.index) other.index--
+			}
 		})
 		card.remove()
-		current.file = "tournament-sets.json"
-		$("#tournament-file").text(current.file).attr("title", "")
+		markFileSaved()
+		renderLinkOffers()
 		updateTournamentOption()
 		applySearch()
 		$("#output-all").prop("disabled", !$("#set-list .set-card").length || !!batch)
@@ -543,9 +741,9 @@ async function deleteSet(card) {
 	}
 }
 
-/** Cut one set's VOD; resolves true if it worked */
+/** Cut the card's VOD (one VOD for linked sets); resolves true if it worked */
 async function outputSet(card) {
-	const entry = card.data("entry")
+	const entry = entriesOf(card)[0]
 	const button = card.find(".set__output")
 	if (card.hasClass("is-edited")) {
 		setSetStatus(card, "Save your changes first", "warn")
@@ -553,7 +751,7 @@ async function outputSet(card) {
 	}
 	flashState(button, "busy", 0)
 	button.prop("disabled", true)
-	setSetStatus(card, "Cutting VOD…", "busy")
+	setSetStatus(card, isLinkedCard(card) ? "Cutting one VOD of both sets…" : "Cutting VOD…", "busy")
 	try {
 		const { output } = await api("POST", `${tournamentUrl()}/sets/${entry.index}/output`, { original: entry.set })
 		flashState(button, "ok")
@@ -568,7 +766,7 @@ async function outputSet(card) {
 	}
 }
 
-/** Cut every shown set's VOD, one at a time */
+/** Cut every shown card's VOD, one at a time */
 async function outputAll() {
 	if (batch || !current) return
 	const cards = $("#set-list .set-card").toArray().map((c) => $(c))
@@ -578,6 +776,7 @@ async function outputAll() {
 	$("#output-all").prop("disabled", true)
 	$("#output-stop").prop("hidden", false).prop("disabled", false)
 	$("#set-list .set__output").prop("disabled", true)
+	updateLinkControls()
 	cards.forEach((c) => setSetStatus(c, ready.includes(c) ? "Waiting…" : c.hasClass("is-edited") ? "Skipped: unsaved changes" : "Skipped: recording missing",
 		ready.includes(c) ? "" : "warn"))
 
@@ -595,6 +794,7 @@ async function outputAll() {
 	$("#output-stop").prop("hidden", true)
 	$("#output-all").prop("disabled", !cards.length)
 	$("#set-list .set-card").each(function () { setSetVodFound($(this), $(this).data("vodExists")) })
+	updateLinkControls()
 
 	const parts = [`${done} VOD${done === 1 ? "" : "s"} saved to ${current.outputDir}`]
 	if (failed) parts.push(`${failed} failed`)
@@ -612,17 +812,23 @@ function conflictText(e) {
 function applySearch() {
 	const words = $("#set-search").val().trim().toLowerCase().split(/\s+/).filter(Boolean)
 	const cards = $("#set-list .set-card")
-	let shown = 0
+	// A card of linked sets is shown if either set matches
 	cards.each(function () {
 		const card = $(this)
-		const text = card.find(".set__round, .set__teams").text().toLowerCase()
-		const match = words.every((w) => text.includes(w))
-		card.prop("hidden", !match)
-		if (match) shown++
+		const text = card.find(".set__round, .set__teams").toArray().map((el) => el.textContent).join(" ").toLowerCase()
+		card.prop("hidden", !words.every((w) => text.includes(w)))
 	})
-	$("#set-count").text(words.length ? `${shown} of ${cards.length}` : `${cards.length} set${cards.length === 1 ? "" : "s"}`)
+	updateLinkControls()
+	const total = setsIn(cards)
+	const shown = setsIn(cards.not("[hidden]"))
+	$("#set-count").text(words.length ? `${shown} of ${total}` : `${total} set${total === 1 ? "" : "s"}`)
 	$("#sets-empty").prop("hidden", shown > 0)
 		.text(cards.length ? "No sets match your search." : current ? "No sets saved for this tournament." : "")
+}
+
+/** How many sets some cards hold (a card of linked sets holds two) */
+function setsIn(cards) {
+	return cards.toArray().reduce((n, card) => n + entriesOf($(card)).length, 0)
 }
 
 /* ---------- Helpers ---------- */

@@ -1,6 +1,7 @@
 /*
     Set History page (/set-history): browse and fix the set logs in data/json/tournaments/<folder>/,
-    re-link moved recordings and cut VODs again with ffmpeg.
+    re-link moved recordings and cut VODs again with ffmpeg. Sets linked by `vodGroup` (a Grand
+    Final and its reset) are cut as one VOD (recordLive.vodOf), and can be linked or unlinked here.
 
     Sets are addressed by their index in the file. Every change also sends the set as the page
     last saw it; if the file no longer has that set at that index (changed by a set ending, another
@@ -8,6 +9,7 @@
 */
 const path = require("path");
 const { readdir, stat, mkdir } = require("fs/promises");
+const { randomUUID } = require("crypto");
 
 const logging = require("./logging.js");
 const recordLive = require("./recordlive.js");
@@ -52,8 +54,27 @@ const expectedSet = (tournament, index, original) => {
     return set;
 };
 
-const validTimecodes = (timecodes) => Array.isArray(timecodes) && timecodes.length === 2
-    && timecodes.every((t) => Number.isInteger(t) && t >= 0) && timecodes[1] > timecodes[0];
+const validTimecodes = (timecodes) => recordLive.hasTimecodes({ timecodes });
+
+/**
+ * Unlink what's left of a VOD group with only one set in it (after an unlink).
+ * Returns the indexes of the sets changed.
+ */
+const dissolveLoneGroups = (sets) => {
+    const counts = new Map();
+    sets.forEach((set) => set?.vodGroup && counts.set(set.vodGroup, (counts.get(set.vodGroup) ?? 0) + 1));
+    const changed = [];
+    sets.forEach((set, index) => {
+        if (set?.vodGroup && counts.get(set.vodGroup) < 2) {
+            delete set.vodGroup;
+            changed.push(index);
+        }
+    });
+    return changed;
+};
+
+/** { index: set } for the given indexes, for the page to update its copies of them */
+const setsAt = (sets, indexes) => Object.fromEntries(indexes.map((index) => [index, sets[index]]));
 
 /** Every distinct recording used by the shown sets, with whether the file is there */
 const recordingsOf = async (sets) => {
@@ -127,43 +148,74 @@ exports.routes = (app) => {
         }
     });
 
-    /** Change one set's timecodes and/or recording */
+    /**
+     * Change a set's timecodes and/or recording: body { timecodes, vod, original }. For linked sets
+     * (one VOD) the page sends the first one here and the last as `linked: { index, original }`:
+     * the start goes to the first set, the end to the last, the recording to both, and the times
+     * between them stay. Replies { changed: { index: set }, vodExists }.
+     */
     app.post("/set-history/tournaments/:folder/sets/:index", async (req, res) => {
         try {
             const index = setIndex(req);
-            const { timecodes, vod, original } = req.body ?? {};
+            const { timecodes, vod, original, linked } = req.body ?? {};
             if (!validTimecodes(timecodes)) {
                 throw httpError(400, "The end must be after the start");
             }
             if (typeof vod !== "string" || !vod.trim()) {
                 throw httpError(400, "The VOD path can't be empty");
             }
-            let saved;
+            let changed;
             await updateTournamentSets(req.params.folder, (tournament) => {
                 const set = expectedSet(tournament, index, original);
-                set.timecodes = timecodes;
-                set.vod = vod.trim();
-                saved = set;
+                if (!linked) {
+                    set.timecodes = timecodes;
+                    set.vod = vod.trim();
+                    changed = setsAt(tournament.sets, [index]);
+                    return tournament;
+                }
+                const lastIndex = Number(linked.index);
+                const last = expectedSet(tournament, lastIndex, linked.original);
+                const group = recordLive.vodOf(tournament.sets, set).linked;
+                if (group.length < 2 || group[0] !== set || group.at(-1) !== last) {
+                    throw httpError(409, "These sets aren't linked any more. Reload the tournament and try again.");
+                }
+                const firstTimes = [timecodes[0], set.timecodes?.[1]];
+                const lastTimes = [last.timecodes?.[0], timecodes[1]];
+                if (!validTimecodes(firstTimes)) {
+                    throw httpError(400, `The start must be before the end of the ${set.round || "first set"}. Unlink the sets to change the times between them.`);
+                }
+                if (!validTimecodes(lastTimes)) {
+                    throw httpError(400, `The end must be after the start of the ${last.round || "last set"}. Unlink the sets to change the times between them.`);
+                }
+                set.timecodes = firstTimes;
+                last.timecodes = lastTimes;
+                group.forEach((s) => { s.vod = vod.trim(); });
+                changed = setsAt(tournament.sets, tournament.sets.flatMap((s, i) => group.includes(s) ? [i] : []));
                 return tournament;
             });
-            logging.log(`Set History: edited "${saved.team1?.names?.[0]} vs ${saved.team2?.names?.[0]}" in /${req.params.folder}/`);
-            res.json({ set: saved, vodExists: await isFile(saved.vod) });
+            const first = changed[index];
+            logging.log(`Set History: edited "${first.team1?.names?.[0]} vs ${first.team2?.names?.[0]}"${linked ? ` (${first.round} and the set linked to it)` : ""} in /${req.params.folder}/`);
+            res.json({ changed, vodExists: await isFile(vod.trim()) });
         } catch (e) {
             fail(res, e);
         }
     });
 
+    /** Delete a set. A linked set must be unlinked first. */
     app.delete("/set-history/tournaments/:folder/sets/:index", async (req, res) => {
         try {
             const index = setIndex(req);
             let removed;
             await updateTournamentSets(req.params.folder, (tournament) => {
                 removed = expectedSet(tournament, index, req.body?.original);
+                if (recordLive.vodOf(tournament.sets, removed).linked.length > 1) {
+                    throw httpError(400, "This set is linked to another: unlink it before deleting it");
+                }
                 tournament.sets.splice(index, 1);
                 return tournament;
             });
             logging.log(`Set History: deleted "${removed.team1?.names?.[0]} vs ${removed.team2?.names?.[0]}" (${removed.round}) from /${req.params.folder}/`);
-            res.sendStatus(200);
+            res.json({});
         } catch (e) {
             fail(res, e);
         }
@@ -217,27 +269,85 @@ exports.routes = (app) => {
         }
     });
 
-    /** Cut one set's VOD to <Output path>/<folder>/; replies when ffmpeg is done */
+    /**
+     * Link two sets so they are cut as one VOD (a Grand Final and its reset):
+     * body { original, with: { index, original } }. Replies { changed: { index: set } }.
+     */
+    app.post("/set-history/tournaments/:folder/sets/:index/link", async (req, res) => {
+        try {
+            const index = setIndex(req);
+            const other = Number(req.body?.with?.index);
+            if (!Number.isInteger(other) || other < 0 || other === index) {
+                throw httpError(400, "Pick another set to link this one to");
+            }
+            let changed;
+            await updateTournamentSets(req.params.folder, (tournament) => {
+                const sets = [expectedSet(tournament, index, req.body?.original), expectedSet(tournament, other, req.body.with.original)];
+                if (sets.some((set) => recordLive.vodOf(tournament.sets, set).linked.length > 1)) {
+                    throw httpError(400, "One of these sets is already linked: unlink it first");
+                }
+                if (sets[0].vod !== sets[1].vod) {
+                    throw httpError(400, "These sets are in different recordings, so they can't be cut as one VOD");
+                }
+                const group = randomUUID();
+                sets.forEach((set) => { set.vodGroup = group; });
+                changed = setsAt(tournament.sets, [index, other]);
+                return tournament;
+            });
+            const [a, b] = [Math.min(index, other), Math.max(index, other)].map((i) => changed[i]);
+            logging.log(`Set History: linked "${a.round}" and "${b.round}" (${a.team1?.names?.[0]} vs ${a.team2?.names?.[0]}) in /${req.params.folder}/ as one VOD`);
+            res.json({ changed });
+        } catch (e) {
+            fail(res, e);
+        }
+    });
+
+    /** Unlink a set from the sets it shares a VOD with: body { original }. Replies { changed: { index: set } } */
+    app.post("/set-history/tournaments/:folder/sets/:index/unlink", async (req, res) => {
+        try {
+            const index = setIndex(req);
+            let changed;
+            await updateTournamentSets(req.params.folder, (tournament) => {
+                const set = expectedSet(tournament, index, req.body?.original);
+                if (!set.vodGroup) {
+                    throw httpError(400, "This set isn't linked to another");
+                }
+                delete set.vodGroup;
+                changed = setsAt(tournament.sets, [index, ...dissolveLoneGroups(tournament.sets)]);
+                return tournament;
+            });
+            logging.log(`Set History: unlinked "${changed[index].round}" (${changed[index].team1?.names?.[0]} vs ${changed[index].team2?.names?.[0]}) in /${req.params.folder}/`);
+            res.json({ changed });
+        } catch (e) {
+            fail(res, e);
+        }
+    });
+
+    /**
+     * Cut one set's VOD to <Output path>/<folder>/; replies when ffmpeg is done. A set linked to
+     * others (a Grand Final and its reset) is cut with them as one VOD; `sets` says how many it covers.
+     */
     app.post("/set-history/tournaments/:folder/sets/:index/output", async (req, res) => {
         try {
             const index = setIndex(req);
             const tournament = await readTournamentSets(req.params.folder);
             const set = expectedSet(tournament, index, req.body?.original);
-            if (!validTimecodes(set.timecodes)) {
-                throw httpError(400, "The set's end isn't after its start");
+            const { vod, linked } = recordLive.vodOf(tournament.sets, set);
+            if (!validTimecodes(vod.timecodes)) {
+                throw httpError(400, linked.length > 1 ? "The linked sets' end isn't after their start" : "The set's end isn't after its start");
             }
-            if (!(await isFile(set.vod))) {
-                throw httpError(400, `Recording not found: ${set.vod}`);
+            if (!(await isFile(vod.vod))) {
+                throw httpError(400, `Recording not found: ${vod.vod}`);
             }
             const dir = path.join(recordLive.outputDirectory(), req.params.folder);
             await mkdir(dir, { recursive: true });
-            const output = path.join(dir, recordLive.vodFileName(set, tournament.tournamentName));
+            const output = path.join(dir, recordLive.vodFileName(vod, tournament.tournamentName));
             try {
-                await recordLive.cutVod(set.vod, set.timecodes[0], set.timecodes[1], output);
+                await recordLive.cutVod(vod.vod, vod.timecodes[0], vod.timecodes[1], output);
             } catch (e) {
                 throw httpError(502, `ffmpeg failed - ${e?.message ?? e}`);
             }
-            res.json({ output });
+            res.json({ output, sets: linked.length });
         } catch (e) {
             fail(res, e);
         }
