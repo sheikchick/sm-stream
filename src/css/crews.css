@@ -388,20 +388,34 @@ input.crew-name {
 	visibility: hidden;
 }
 
-/* Reserves: no play button or stocks, a "Sub in for…" menu instead */
+/* Reserves: remove | icon | tag | move up into an empty place */
 .member--reserve {
-	grid-template-columns: var(--control-sm) 24px minmax(0, 1fr) minmax(0, 9em) var(--control-sm);
+	grid-template-columns: var(--control-sm) 24px minmax(0, 1fr) var(--control-sm);
 	background-color: transparent;
 	border: 1px dashed var(--border);
 	border-left-width: 3px;
+}
+
+.member--reserve .member__remove {
+	grid-column: 1;
 }
 
 .member--reserve .member__icon {
 	grid-column: 2;
 }
 
-.member--reserve .member__remove {
-	grid-column: 5;
+.member__up {
+	grid-column: 4;
+	color: var(--subtle);
+}
+
+.member__up:not(:disabled):hover {
+	color: var(--text);
+}
+
+/* No empty place in the crew: nothing to move up into */
+.member__up:disabled {
+	visibility: hidden;
 }
 
 /* ---------- On-stream strip ---------- */
