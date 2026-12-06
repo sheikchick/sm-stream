@@ -19,7 +19,7 @@ const startgg = require("./startgg.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
-const { checkSetStart, test } = require("./slpprocess.js");
+const { checkSetStart, test, loadCurrentSet } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
 //const { recordReplays } = require("./recordreplays.js");
 //const { msToHHmmss } = require("./util.js")
@@ -487,6 +487,8 @@ async function startApp() {
         return;
     }
     await loadObs()
+    // Before watching Slippi, so a game ending now joins the set that was being played
+    await loadCurrentSet()
     server = app.listen(config.Web.Port, () => {
         logging.log("Web application listening on port " + config.Web.Port)
         auth.logRemoteAccess(config.Web.Port)

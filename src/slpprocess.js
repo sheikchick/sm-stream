@@ -1,9 +1,10 @@
 const path = require("path");
+const { access } = require("fs/promises");
 
 const slpTools = require("./slptools.js");
 const logging = require("./logging.js");
 const { SlippiGame } = require("@slippi/slippi-js");
-const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, MELEE, MATCHRESULT } = require("./data.js");
+const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, DIRECTORY, MELEE, MATCHRESULT, CURRENTSET } = require("./data.js");
 const { getTimecode, getDirectory } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const startgg = require("./startgg.js")
@@ -13,6 +14,44 @@ const { delayPromiseStart } = require("./util.js")
 
 
 const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
+
+/**
+ * The set being played lives in memory (global.currentSet, global.timecode) and in
+ * current-set.json, so restarting the app mid-set keeps its games and VOD start.
+ * `setRecording` is the recording the set started in, to spot OBS starting a new one.
+ */
+let setRecording = "";
+
+const saveCurrentSet = () => writeData(CURRENTSET, {
+    games: currentSet,
+    timecode: global.timecode,
+    recording: setRecording
+}).catch((e) => logging.error(`Failed to save current-set.json - ${e?.message ?? e}`));
+
+/** Pick up the set that was being played when the app last stopped */
+exports.loadCurrentSet = async () => {
+    // No file yet: nothing to carry on (readData would log a missing file as an error)
+    if (!(await access(DIRECTORY + CURRENTSET).then(() => true, () => false))) {
+        return;
+    }
+    const saved = await readData(CURRENTSET);
+    global.currentSet = saved.games;
+    global.timecode = saved.timecode;
+    setRecording = saved.recording;
+    if (saved.games.length && saved.timecode !== "") {
+        logging.log(`Carrying on the current set: ${saved.games.length} game(s) already played`);
+    }
+};
+
+/** Full path of the recording OBS is writing to, or "" */
+const currentRecording = async () => {
+    const directory = await getDirectory();
+    if (!directory) {
+        return "";
+    }
+    const file = await recordLive.getLatestRecordingFile(directory, { create: false });
+    return file === recordLive.FILENOTFOUND ? "" : path.join(directory, file);
+};
 
 /**
  * Check if a new set has started and set up the info.json file appropriately
@@ -28,6 +67,7 @@ exports.checkSetStart = (() => {
         const round = info.round?.toLowerCase();
         if (round.includes(CREWS)) {
             currentSet = []; //clear set
+            saveCurrentSet();
         } else if (!round.includes(FRIENDLIES) && info.bestOf !== 0) {
             const firstTo = getFirstTo(info.bestOf);
             const p1Score = info.team1.score;
@@ -45,10 +85,13 @@ exports.checkSetStart = (() => {
                 info.team1.score = 0;
                 info.team2.score = 0;
                 currentSet = [];
+                saveCurrentSet();
 
                 if (isGameStart || !global.timecode) {
-                    getTimecode().then((timecode) => {
+                    getTimecode().then(async (timecode) => {
                         global.timecode = recordLive.timecodeOffset(timecode, -5000); //start the auto recording 5 seconds earlier
+                        setRecording = await currentRecording();
+                        saveCurrentSet();
                     });
                 }
             }
@@ -74,6 +117,7 @@ const checkSetEnd = async (info) => {
             .then(() => {
                 logging.log(`Match data "${info.team1.players[0].name} vs ${info.team2.players[0].name}" written to /${tournamentFolder}/`)
                 global.timecode = ""
+                saveCurrentSet()
                 //submit data to start.gg
                 if (config["start.gg"]["Auto-submit sets"] === "true") {
                     startgg.submitStartggSet(data, info.startgg.startggSwapped)
@@ -102,6 +146,10 @@ const checkSetEnd = async (info) => {
                     .then((directory) => {
                         recordLive.getLatestRecordingFile(directory)
                             .then((vod) => {
+                                const recording = directory ? path.join(directory, vod) : vod
+                                if (setRecording && recording !== setRecording) {
+                                    logging.warn(`OBS started a new recording during this set: it began in "${setRecording}" but is saved with "${recording}". Check its times on the Set History page.`)
+                                }
                                 const winner = info.team1.score >= firstTo ? 1 : info.team2.score >= firstTo ? 2 : 0 //0 should never occur
                                 const data = {
                                     team1: {
@@ -119,7 +167,7 @@ const checkSetEnd = async (info) => {
                                         ]
                                     },
                                     round: info.round,
-                                    vod: directory ? path.join(directory, vod) : vod,
+                                    vod: recording,
                                     setId: info.startgg.setId,
                                     winner: winner,
                                     timecodes: [timecode, recordLive.timecodeOffset(finalTimecode, 15000)],
@@ -358,6 +406,7 @@ exports.gameEnd = async ({ game, settings, teams }) => {
     });
 
     currentSet.push(gameData);
+    saveCurrentSet();
 
     await checkSetEnd(info);
 };

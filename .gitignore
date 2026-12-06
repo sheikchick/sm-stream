@@ -66,3 +66,6 @@ log.txt
 tournaments/**
 docs/sample-slp/
 vods/**
+
+# The set being played (slpprocess.js); recreated as games are played
+data/json/current-set.json
