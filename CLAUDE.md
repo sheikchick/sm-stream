@@ -58,6 +58,8 @@ start.gg allows 80 requests per rolling 60s per API key. Every request, the page
 - enum values, e.g. `BracketType`
 - filter inputs, e.g. `SetFilters`
 
+**Set lists lag.** start.gg answers a set list from a search index that runs about a minute behind reports whenever the list is filtered (`state`, `hideEmpty`, `entrantIds`, `eventIds`). That covers `user.player.sets` too. A just-filled set is missing, a finished one is still listed, and a reset can hide a live set. Each set's own fields (`state`, `slots`), `set(id)` and `tournament.streamQueue` are current. Every sort except `ROUND` (round, then ID) also follows the index and reshuffles about a minute after a report, so paging can miss a set and repeat another. So fetch `phaseGroup.sets` unfiltered with `sortType: ROUND` and filter and sort in code (`fetchPhaseGroupSets` in `src/scripts/startgg.js`, `findInPhaseGroupSets` in `src/startgg.js`). Ignore the `cacheControl` maxAge hints in responses: measured, they aren't applied.
+
 Search it for the type you need, e.g. `^type Set `, `^input SetFilters`, `^enum BracketType`, and read only that block. The whole file is about 15k tokens, so don't read it all. Values that only exist in the data, such as set `state` codes and ruleset IDs, aren't in the schema; test those with a small query. If a field in the schema seems to be missing or wrong, run `npm run schema` to refresh it (needs a start.gg API key in `config.json`).
 
 ## Gotchas

@@ -289,72 +289,118 @@ const setRound = (set, phaseGroup) => phaseGroup?.bracketType === "ROUND_ROBIN"
 	? `${phaseGroup.phase.name} ${phaseGroup.displayIdentifier}`
 	: set.fullRoundText
 
-/* GET AND LOAD SETS FOR A GIVEN PHASEGROUP */
-// Every page is fetched, so the list is complete. The page size starts at
-// SETS_PER_PAGE and is halved whenever start.gg says a page is too big.
-const SETS_PER_PAGE = 40
-let getSetsToken = 0
+/*
+	Every set in a phase group, as it is now.
 
-async function getSets(stateArray, hideEmpty, showButtons) {
-	const token = ++getSetsToken
-	const button = $("#get-sets")
-	const pgID = $("#phases :selected").val();
+	start.gg answers a filtered set list (state, hideEmpty, entrantIds) from a
+	search index that lags about a minute behind reports: a set just filled in
+	by a report is missing, a finished one is still listed, and a reset can hide
+	a set that is being played. Each listed set's own fields (state, slots) are
+	always current, so the whole list is fetched and callers filter it
+	themselves. Every sort but ROUND (round, then set ID) also follows the
+	index, and reshuffles about a minute after a report: a list fetched in
+	pages while that happens can miss a set and repeat another.
+
+	Every page is fetched, so the list is complete. The page size starts at
+	perPage and is halved whenever start.gg says a page is too big.
+*/
+const SETS_PER_PAGE = 40
+
+/**
+ * @param {string} pgID
+ * @param {object} options
+ * @param {string} options.setFields   the fields of each set
+ * @param {string} [options.groupFields] fields of the phase group itself
+ * @param {number} [options.perPage]
+ * @param {() => boolean} [options.isCurrent] returns false once the caller no longer wants the result
+ * @returns {Promise<{phaseGroup: object, sets: object[]}|null>} null when isCurrent turned false; rejects on errors
+ */
+async function fetchPhaseGroupSets(pgID, { setFields, groupFields = "", perPage = SETS_PER_PAGE, isCurrent = () => true }) {
 	const query = `
-				query GetSets($pgID:ID!, $page:Int!, $perPage:Int!) {
+				query PhaseGroupSets($pgID:ID!, $page:Int!, $perPage:Int!) {
 					phaseGroup(id:$pgID) {
-						bracketType
-						displayIdentifier
-						phase {
-							name
-							${EVENT_ROSTER_FIELDS}
-						}
-						sets(
-							page: $page
-							perPage: $perPage
-							sortType: STANDARD
-							filters: {
-								hideEmpty: ${hideEmpty}
-								state: ${stateArray}
-							}
-						) {
+						${groupFields}
+						sets(page: $page, perPage: $perPage, sortType: ROUND) {
 							pageInfo {
 								totalPages
 							}
 							nodes {
-								id
-								fullRoundText
-								${SET_SLOTS_FIELDS}
+								${setFields}
 							}
 						}
 					}
 				}
 			`
+	let fetched = []
+	let phaseGroup
+	for (let page = 1, totalPages = 1; page <= totalPages;) {
+		const result = await startggQuery(query, { pgID, page, perPage })
+		if (!isCurrent()) {
+			return null
+		}
+		if (isComplexityError(result) && perPage > 1) {
+			// Too much for one request: start again with smaller pages
+			perPage = Math.floor(perPage / 2)
+			fetched = []
+			page = 1
+			continue
+		}
+		phaseGroup = result?.data?.phaseGroup
+		if (!phaseGroup?.sets) {
+			throw new Error(result?.errors?.[0]?.message || "Phase group not found")
+		}
+		fetched.push(...phaseGroup.sets.nodes)
+		totalPages = phaseGroup.sets.pageInfo?.totalPages || 1
+		page++
+	}
+	return { phaseGroup, sets: fetched }
+}
+
+/** Whether every slot of a set has its entrant */
+const setIsFilled = (set) => set.slots?.every((slot) => slot.entrant)
+
+// Earliest round first, winners side before losers side in the same round, then by set ID
+const bracketOrder = (a, b) => Math.abs(a.round) - Math.abs(b.round)
+	|| Math.sign(b.round) - Math.sign(a.round)
+	|| a.id - b.id
+
+/* GET AND LOAD SETS FOR A GIVEN PHASEGROUP */
+let getSetsToken = 0
+
+/**
+ * @param {number[]|string} stateArray set states to list, e.g. [1,2,4,5,6,7] (everything but completed)
+ * @param {boolean} hideEmpty leave out sets still waiting for an entrant
+ */
+async function getSets(stateArray, hideEmpty, showButtons) {
+	const token = ++getSetsToken
+	const button = $("#get-sets")
+	const pgID = $("#phases :selected").val();
+	const states = typeof stateArray === "string" ? JSON.parse(stateArray) : stateArray
 	flashState(button, "busy", 0)
 	try {
-		let perPage = SETS_PER_PAGE
-		let fetched = []
-		let phaseGroup
-		for (let page = 1, totalPages = 1; page <= totalPages;) {
-			const result = await startggQuery(query, { pgID, page, perPage })
-			if (token !== getSetsToken) {
-				return // a newer Get sets replaced this one
-			}
-			if (isComplexityError(result) && perPage > 1) {
-				// Too much for one request: start again with smaller pages
-				perPage = Math.floor(perPage / 2)
-				fetched = []
-				page = 1
-				continue
-			}
-			phaseGroup = result?.data?.phaseGroup
-			if (!phaseGroup) {
-				throw new Error(result?.errors?.[0]?.message || "Phase group not found")
-			}
-			fetched.push(...phaseGroup.sets.nodes)
-			totalPages = phaseGroup.sets.pageInfo?.totalPages || 1
-			page++
+		const result = await fetchPhaseGroupSets(pgID, {
+			groupFields: `
+				bracketType
+				displayIdentifier
+				phase {
+					name
+					${EVENT_ROSTER_FIELDS}
+				}`,
+			setFields: `
+				id
+				state
+				round
+				fullRoundText
+				${SET_SLOTS_FIELDS}`,
+			isCurrent: () => token === getSetsToken, // a newer Get sets replaces this one
+		})
+		if (!result) {
+			return
 		}
-		sets = fetched
+		const { phaseGroup } = result
+		sets = result.sets
+			.filter((set) => states.includes(set.state) && (!hideEmpty || setIsFilled(set)))
+			.sort(bracketOrder)
 			.map((set) => constructSetObject(set, setRound(set, phaseGroup), rosterSize(phaseGroup.phase?.event)))
 			.filter((set) => set !== null)
 		setPage = 0;
@@ -506,28 +552,164 @@ function updateStartggSet(setId, winnerId, gameData) {
 		})
 }
 
+// Fields Find set reads of each set
+const FIND_SET_FIELDS = `
+	id
+	state
+	fullRoundText
+	slots {
+		entrant {
+			id
+			participants {
+				gamerTag
+				user {
+					discriminator
+				}
+			}
+		}
+	}`
+// Pages of Find set's slimmer sets can be bigger than Get sets' (start.gg allows a complexity of 1000)
+const FIND_SETS_PER_PAGE = 60
+// Which unfinished set Find set prefers when several match: in progress, called, then not started
+const FIND_SET_STATE_ORDER = [2, 6, 1]
+// "<eventId>/<slug>" → the player's entrant ID in that event, which never changes
+const entrantIdCache = new Map()
+
+/**
+ * A player's entrant ID in an event, or null. Read from the player's own sets,
+ * which lag behind reports (see fetchPhaseGroupSets), but any set in the event
+ * names the entrant.
+ */
+async function findEntrantId(eventId, slug) {
+	const key = `${eventId}/${slug}`
+	if (entrantIdCache.has(key)) {
+		return entrantIdCache.get(key)
+	}
+	const result = await startggQuery(`
+				query PlayerEntrant($slug: String!, $eventId: ID!) {
+					user(slug: $slug) {
+						player {
+							sets(page: 1, perPage: 1, filters: { eventIds: [$eventId] }) {
+								nodes {
+									slots {
+										entrant {
+											id
+											participants {
+												user {
+													discriminator
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			`, { slug: `user/${slug}`, eventId })
+	if (result?.errors) {
+		throw new Error(result.errors[0]?.message)
+	}
+	const entrant = result?.data?.user?.player?.sets?.nodes?.[0]?.slots
+		?.find((slot) => slot.entrant?.participants?.some((p) => p.user?.discriminator === slug))?.entrant
+	if (!entrant) {
+		return null
+	}
+	entrantIdCache.set(key, entrant.id)
+	return entrant.id
+}
+
+/** IDs of the phase groups an entrant is seeded in */
+async function entrantPhaseGroupIds(entrantId) {
+	const result = await startggQuery(`
+				query EntrantPhaseGroups($id: ID!) {
+					entrant(id: $id) {
+						seeds {
+							phaseGroup {
+								id
+							}
+						}
+					}
+				}
+			`, { id: entrantId })
+	if (result?.errors) {
+		throw new Error(result.errors[0]?.message)
+	}
+	return (result?.data?.entrant?.seeds || []).map((seed) => seed.phaseGroup?.id).filter(Boolean)
+}
+
+/** IDs of an event's phase groups that aren't completed */
+async function unfinishedPhaseGroupIds(eventId) {
+	const result = await startggQuery(`
+				query EventPhaseGroups($id: ID!) {
+					event(id: $id) {
+						phases {
+							phaseGroups {
+								nodes {
+									id
+									state
+								}
+							}
+						}
+					}
+				}
+			`, { id: eventId })
+	if (result?.errors) {
+		throw new Error(result.errors[0]?.message)
+	}
+	return (result?.data?.event?.phases || [])
+		.flatMap((phase) => phase.phaseGroups?.nodes || [])
+		.filter((group) => group.state !== 3)
+		.map((group) => group.id)
+}
+
+/**
+ * The unfinished set in these phase groups that has every player in it, or null.
+ * @param {string} round only take a set with this fullRoundText (empty: any)
+ */
+async function findSetInPhaseGroups(phaseGroupIds, playerSlugs, round) {
+	const hasPlayer = (set, slug) => set.slots.some((slot) =>
+		slot.entrant?.participants?.some((participant) => slug === participant.user?.discriminator))
+	const rank = (set) => {
+		const i = FIND_SET_STATE_ORDER.indexOf(set.state)
+		return i === -1 ? FIND_SET_STATE_ORDER.length : i
+	}
+	let matches = []
+	for (const id of phaseGroupIds) {
+		const { sets } = await fetchPhaseGroupSets(id, { setFields: FIND_SET_FIELDS, perPage: FIND_SETS_PER_PAGE })
+		matches.push(...sets.filter((set) => set.state !== 3
+			&& setIsFilled(set)
+			&& (!round || set.fullRoundText === round)
+			&& playerSlugs.every((slug) => hasPlayer(set, slug))))
+	}
+	if (matches.length > 1) {
+		console.log("Find set: more than one unfinished set has these players, taking the furthest along", matches)
+	}
+	return matches.sort((a, b) => rank(a) - rank(b))[0] ?? null
+}
+
 /**
  * Find the start.gg set of the players on the scoreboard and load it as the
- * current set. Asks start.gg for the first player's own sets in the selected
- * event (one small request, whatever the event's size) and picks the one
- * every player's slug is in.
+ * current set: the unfinished set every player's slug is in. Looks in the
+ * phase groups the first player is seeded in (usually one or two requests),
+ * then, if it isn't there, in every unfinished phase group of the event.
  * @param {string} fullRoundTextFilter only take a set with this round, e.g. "Grand Final Reset"
  */
-function findStartGGSet(fullRoundTextFilter = "") {
+async function findStartGGSet(fullRoundTextFilter = "") {
 	const button = $("#startgg-find-set")
 	const flash = (state, text) => {
 		button.text(text)
 		flashState(button, state)
 		setTimeout(() => button.text("Find set"), 2000)
 	}
-	eventId = $("#events :selected").val()
+	const eventId = $("#events :selected").val()
 	if (!eventId || eventId === "0") {
 		console.log("Empty events - please select an event on start.gg (e.g. Melee Singles)")
 		flash("warn", "No event")
 		return
 	}
 	// A page can define currentPlayerSlugs() (Crews does); otherwise use the Melee page's fields
-	playerSlugs = typeof currentPlayerSlugs === "function"
+	const playerSlugs = typeof currentPlayerSlugs === "function"
 		? currentPlayerSlugs()
 		: [$("#p1-slug").val(), $("#p2-slug").val()]
 	if (isDoubles && typeof currentPlayerSlugs !== "function") {
@@ -540,92 +722,50 @@ function findStartGGSet(fullRoundTextFilter = "") {
 		return
 	}
 	flashState(button, "busy", 0)
-	startggQuery(`
-				query PlayerEventSets($slug: String!, $eventId: ID!) {
-					user(slug: $slug) {
-						player {
-							sets(
-								page: 1,
-								perPage: 50,
-								filters: {
-									eventIds: [$eventId],
-									state: [1,2,4,5,6,7]
-								}
-							) {
-								nodes {
-									id
-									fullRoundText
-									slots {
-										entrant {
-											id
-											participants {
-												gamerTag
-												user {
-													discriminator
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			`, {
-				slug: `user/${playerSlugs[0]}`,
-				eventId: eventId
-			})
-		.then((result) => {
-			if (result?.errors) {
-				console.error("findStartGGSet:", result.errors[0]?.message)
-				flash("err", "Error")
-				return
-			}
-			//check every slug requested matches the player for a given set
-			let foundSet = result?.data?.user?.player?.sets?.nodes?.find((set) => {
-				if (fullRoundTextFilter && fullRoundTextFilter !== set.fullRoundText) {
-					return false;
-				}
-				return playerSlugs.every((slug) => {
-					return set.slots.some((slot) => {
-						return slot.entrant?.participants?.some((participant) => {
-							return slug === participant.user?.discriminator
-						})
-					})
-				})
-			})
-
-			if (foundSet) {
-				console.log("Set found", foundSet)
-				//if #p2-slug is in slot[0], mark it as swapped for startgg (no need to check for doubles or other slots as should not be needed)
-				startggSwapped = foundSet.slots[0].entrant.participants.some((participant) => {
-					return playerSlugs[1] === participant.user?.discriminator
-				})
-				$("#startgg-p1-entrant").text(foundSet.slots[0].entrant.id)
-				$("#startgg-p2-entrant").text(foundSet.slots[1].entrant.id)
-				$("#startgg-set-id").text(foundSet.id)
-
-				const entrantName = (slot) => slot.entrant.participants.map((p) => p.gamerTag).slice(0, 2).join(" / ")
-				$("#startgg-p1-name").text(entrantName(foundSet.slots[0]))
-				$("#startgg-p2-name").text(entrantName(foundSet.slots[1]))
-				$("#startgg-set-round").text(foundSet.fullRoundText)
-				$("#round-change").val(foundSet.fullRoundText)
-
-				$(".no-set").hide()
-				$("#current-set-wrapper-info>.wrapper").show()
-
-				flash("ok", "Set found")
-				// Fix " (L)"
-				fixLosers(foundSet.fullRoundText)
-			} else {
-				console.log("No set found")
-				flash("err", "Not found")
-			}
+	let foundSet
+	try {
+		let searched = []
+		const entrantId = await findEntrantId(eventId, playerSlugs[0])
+		if (entrantId) {
+			searched = await entrantPhaseGroupIds(entrantId)
+			foundSet = await findSetInPhaseGroups(searched, playerSlugs, fullRoundTextFilter)
+		}
+		if (!foundSet) {
+			// The player's entrant or seeds weren't found: look through the whole event
+			const rest = (await unfinishedPhaseGroupIds(eventId)).filter((id) => !searched.includes(id))
+			foundSet = await findSetInPhaseGroups(rest, playerSlugs, fullRoundTextFilter)
+		}
+	} catch (error) {
+		console.error("findStartGGSet:", error)
+		flash("err", "Error")
+		return
+	}
+	if (foundSet) {
+		console.log("Set found", foundSet)
+		//if #p2-slug is in slot[0], mark it as swapped for startgg (no need to check for doubles or other slots as should not be needed)
+		startggSwapped = foundSet.slots[0].entrant.participants.some((participant) => {
+			return playerSlugs[1] === participant.user?.discriminator
 		})
-		.catch((error) => {
-			console.error("findStartGGSet:", error)
-			flash("err", "Error")
-		})
+		$("#startgg-p1-entrant").text(foundSet.slots[0].entrant.id)
+		$("#startgg-p2-entrant").text(foundSet.slots[1].entrant.id)
+		$("#startgg-set-id").text(foundSet.id)
+
+		const entrantName = (slot) => slot.entrant.participants.map((p) => p.gamerTag).slice(0, 2).join(" / ")
+		$("#startgg-p1-name").text(entrantName(foundSet.slots[0]))
+		$("#startgg-p2-name").text(entrantName(foundSet.slots[1]))
+		$("#startgg-set-round").text(foundSet.fullRoundText)
+		$("#round-change").val(foundSet.fullRoundText)
+
+		$(".no-set").hide()
+		$("#current-set-wrapper-info>.wrapper").show()
+
+		flash("ok", "Set found")
+		// Fix " (L)"
+		fixLosers(foundSet.fullRoundText)
+	} else {
+		console.log("No set found")
+		flash("err", "Not found")
+	}
 }
 
 function clearStartGGSet() {

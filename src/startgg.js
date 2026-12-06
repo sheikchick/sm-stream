@@ -205,26 +205,7 @@ exports.findGrandFinalReset = async (data, reportedSets) => {
     for (const wait of RESET_LOOKUP_DELAYS) {
         await sleep(wait);
         try {
-            const result = await exports.startggFetch({
-                query: `
-                    query GrandFinalReset($setId: ID!, $entrantIds: [ID]) {
-                        set(id: $setId) {
-                            round
-                            phaseGroup {
-                                sets(page: 1, perPage: 20, filters: { entrantIds: $entrantIds }) {
-                                    nodes { ${REPORTED_SET_FIELDS} }
-                                }
-                            }
-                        }
-                    }
-                `,
-                variables: { setId: data.setId, entrantIds: entrants },
-            }, { priority: 1 });
-            if (result?.errors) {
-                throw new Error(JSON.stringify(result.errors));
-            }
-            const set = result?.data?.set;
-            const reset = set?.phaseGroup?.sets?.nodes?.find(isReset(set.round));
+            const reset = await findInPhaseGroupSets(data.setId, isReset);
             if (reset) {
                 return reset;
             }
@@ -235,6 +216,50 @@ exports.findGrandFinalReset = async (data, reportedSets) => {
     }
     return null;
 }
+
+// Sets per page of findInPhaseGroupSets (REPORTED_SET_FIELDS cost about 6 each, start.gg allows 1000)
+const PHASE_GROUP_SETS_PER_PAGE = 100;
+
+/**
+ * Look through every set in a set's phase group. The list is fetched unfiltered
+ * and in ROUND order: start.gg answers filtered set lists from a search index
+ * that lags about a minute behind reports, and every other order follows that
+ * index too, so pages could miss a set while it reshuffles. Each set's own
+ * fields are current.
+ * @param {string} setId                       a set in the phase group
+ * @param {(round: number) => (set) => boolean} matcher  given the set's round, the test for the set wanted
+ * @returns {Promise<object|null>}  the first set that passes, with REPORTED_SET_FIELDS
+ */
+const findInPhaseGroupSets = async (setId, matcher) => {
+    for (let page = 1, totalPages = 1; page <= totalPages; page++) {
+        const result = await exports.startggFetch({
+            query: `
+                query PhaseGroupSets($setId: ID!, $page: Int!, $perPage: Int!) {
+                    set(id: $setId) {
+                        round
+                        phaseGroup {
+                            sets(page: $page, perPage: $perPage, sortType: ROUND) {
+                                pageInfo { totalPages }
+                                nodes { ${REPORTED_SET_FIELDS} }
+                            }
+                        }
+                    }
+                }
+            `,
+            variables: { setId, page, perPage: PHASE_GROUP_SETS_PER_PAGE },
+        }, { priority: 1 });
+        if (result?.errors) {
+            throw new Error(JSON.stringify(result.errors));
+        }
+        const set = result?.data?.set;
+        const found = set?.phaseGroup?.sets?.nodes?.find(matcher(set.round));
+        if (found) {
+            return found;
+        }
+        totalPages = set?.phaseGroup?.sets?.pageInfo?.totalPages || 1;
+    }
+    return null;
+};
 
 /**
  * Send a set-reporting mutation to start.gg.
