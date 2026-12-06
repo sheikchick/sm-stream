@@ -38,6 +38,7 @@ const enqueue = (file, task) => {
 
 const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(data)
     : file === this.CREWS ? this.fixCrewsJSON(data)
+    : file === this.CURRENTSET ? this.fixCurrentSet(data)
     : data;
 
 const serialize = (file, data) => JSON.stringify(normalise(file, data));
@@ -92,6 +93,17 @@ exports.updateData = async (file, change) => {
         return next;
     });
 };
+
+/**
+ * current-set.json: the set being played, kept so a restart mid-set doesn't lose it (see
+ * slpprocess.js). `games` as checkSetEnd saves them, `timecode` where the set starts in the
+ * recording (ms, or "" when unknown) and `recording` the file it was recording to then.
+ */
+exports.fixCurrentSet = (json) => ({
+    games: Array.isArray(json?.games) ? json.games : [],
+    timecode: Number.isFinite(json?.timecode) ? json.timecode : "",
+    recording: typeof json?.recording === "string" ? json.recording : ""
+});
 
 exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)

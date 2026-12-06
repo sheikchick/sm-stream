@@ -7,6 +7,7 @@ const logging = require("./logging.js");
 const { msToHHmmss: msToHHmmss, replaceIllegal, isDoublesSet } = require("./util.js")
 
 const FILENOTFOUND = "FILE NOT FOUND";
+exports.FILENOTFOUND = FILENOTFOUND;
 
 /** What saveClip did */
 exports.CLIP = {
