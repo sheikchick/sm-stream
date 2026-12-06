@@ -128,12 +128,10 @@
 
 			<div id="middle-row" class="swap-bar">
 				<span class="swap-bar__label">Swap sides</span>
-				<button type="button" id="swap-all" class="btn btn--sm btn--ghost" onclick="swapSides(true, true, true)"
-					title="Swap players, characters and scores between sides">All <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
 				<button type="button" id="swap-info" class="btn btn--sm btn--ghost" onclick="swapSides(true, false)"
 					title="Swap player info between sides">Info <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
-				<button type="button" id="swap-chars" class="btn btn--sm btn--ghost" onclick="swapSides(false, true)"
-					title="Swap characters between sides">Chars <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
+				<button type="button" id="swap-chars" class="btn btn--sm btn--ghost" onclick="swapCharacters(this)"
+					title="Swap characters between sides"><span class="btn__label">Chars</span> <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
 				<button type="button" id="reset-scores" class="btn btn--sm btn--ghost swap-bar__end" onclick="resetScores()"
 					title="Set both scores to 0">Reset scores <i class="fas fa-undo"></i></button>
 			</div>
