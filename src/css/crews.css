@@ -23,6 +23,78 @@
 	}
 }
 
+/* ---------- Crew size (shared by both crews, in the panel header) ---------- */
+
+.crew-size {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+
+.crew-size__label {
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.crew-size__stepper {
+	display: flex;
+	align-items: stretch;
+	height: var(--control-sm);
+	border-radius: var(--radius-sm);
+	background-color: var(--field-bg);
+	box-shadow: inset 0 -2px 0 var(--field-border);
+}
+
+.crew-size__value {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 3ch;
+	color: var(--field-text);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.crew-size__value.is-dirty {
+	box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.crew-size__step {
+	width: var(--control-sm);
+	padding: 0;
+	border: 0;
+	background-color: transparent;
+	color: var(--field-text);
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.crew-size__step:first-child {
+	border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+
+.crew-size__step:last-child {
+	border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.crew-size__step:not(:disabled):hover {
+	background-color: var(--field-bg-hover);
+}
+
+.crew-size__step:disabled {
+	opacity: 0.4;
+	cursor: default;
+}
+
+.crew-size__step:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 1px;
+}
+
 /* ---------- Crew card ---------- */
 
 .crew-card {
@@ -107,12 +179,6 @@ input.crew-name {
 	display: flex;
 	align-items: baseline;
 	gap: var(--space-2);
-}
-
-.roster__count {
-	color: var(--subtle);
-	font-size: var(--fs-xs);
-	font-variant-numeric: tabular-nums;
 }
 
 .roster__hint {
@@ -309,8 +375,17 @@ input.crew-name {
 	color: var(--subtle);
 }
 
+/* Main members step down to the reserves; only removing a reserve deletes someone */
 .member__remove:not(:disabled):hover {
+	color: var(--text);
+}
+
+.member--reserve .member__remove:not(:disabled):hover {
 	color: var(--err);
+}
+
+.member:not(.member--reserve) .member__remove:disabled {
+	visibility: hidden;
 }
 
 /* Reserves: no play button or stocks, a "Sub in for…" menu instead */

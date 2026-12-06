@@ -185,6 +185,20 @@ const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
 	returning more than 1000, so set lists are fetched in pages (getSets).
 	Reserves ("alternates") are matched to participants by id.
 */
+
+// The event's team size (players and alternates per team), for Crews
+const EVENT_ROSTER_FIELDS = `
+	event {
+		teamRosterSize {
+			maxPlayers
+			maxAlternates
+		}
+	}`
+
+/** { players, alternates } from an event's teamRosterSize, or null when it has none (e.g. singles) */
+const rosterSize = (event) => event?.teamRosterSize?.maxPlayers
+	? { players: event.teamRosterSize.maxPlayers, alternates: event.teamRosterSize.maxAlternates || 0 }
+	: null
 const SET_SLOTS_FIELDS = `
 	slots {
 		entrant {
@@ -238,6 +252,7 @@ function getStreamQueue(tournamentSlug, streamName) {
 								displayIdentifier
 								phase {
 									name
+									${EVENT_ROSTER_FIELDS}
 								}
 							}
 							${SET_SLOTS_FIELDS}
@@ -255,7 +270,7 @@ function getStreamQueue(tournamentSlug, streamName) {
 			}
 			sets = []
 			for (let set of queue.sets) {
-				let newSet = constructSetObject(set, setRound(set, set.phaseGroup))
+				let newSet = constructSetObject(set, setRound(set, set.phaseGroup), rosterSize(set.phaseGroup?.phase?.event))
 				if (newSet !== null) {
 					sets.push(newSet)
 				}
@@ -291,6 +306,7 @@ async function getSets(stateArray, hideEmpty, showButtons) {
 						displayIdentifier
 						phase {
 							name
+							${EVENT_ROSTER_FIELDS}
 						}
 						sets(
 							page: $page
@@ -339,7 +355,7 @@ async function getSets(stateArray, hideEmpty, showButtons) {
 			page++
 		}
 		sets = fetched
-			.map((set) => constructSetObject(set, setRound(set, phaseGroup)))
+			.map((set) => constructSetObject(set, setRound(set, phaseGroup), rosterSize(phaseGroup.phase?.event)))
 			.filter((set) => set !== null)
 		setPage = 0;
 		showSets(true, showButtons);
@@ -363,7 +379,8 @@ function constructPlayer(participant) {
 	})
 }
 
-function constructSetObject(set, matchRound) {
+/** roster: the event's { players, alternates } per team (rosterSize()), or null */
+function constructSetObject(set, matchRound, roster = null) {
 	console.log(set)
 	let valid = !set["slots"].some((slot) => {
 		return !slot["entrant"]
@@ -392,6 +409,7 @@ function constructSetObject(set, matchRound) {
 			"id": set["id"],
 			"tournament": tournamentName,
 			"round": matchRound,
+			"rosterSize": roster,
 			"player1": {
 				"entrantId": team1["entrant"]["id"],
 				"teamName": team1["entrant"]["name"],

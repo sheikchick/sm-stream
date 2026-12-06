@@ -2,7 +2,8 @@
  * Crews GUI (/crews).
  *
  * crews.json holds two crews (team1 / team2). Each has its main members
- * (3 to 20), then its reserves, and `active`, the main member playing now.
+ * (3 to 20, the same number in both: the crew size), then its reserves, and
+ * `active`, the main member playing now.
  * A main member with 0 stocks is eliminated. The server normalises the file
  * (data.fixCrewsJSON), so this page only ever sees that shape.
  *
@@ -251,9 +252,6 @@ function renderRoster(n) {
 	crew.main.forEach((member, i) => $members.append(memberRow(n, i, member, false)))
 	const $reserves = $(`#crew${n}-reserves`).empty()
 	crew.reserves.forEach((member, i) => $reserves.append(memberRow(n, i, member, true)))
-	$(`#crew${n}-members .member__remove`).prop("disabled", crew.main.length <= CREW_MIN)
-		.attr("title", crew.main.length <= CREW_MIN ? `A crew needs at least ${CREW_MIN} members` : "Remove from the crew")
-	$(`#crew${n}-count`).text(`${crew.main.length} / ${CREW_MAX}`)
 	$(`#p${n}-info-change`).toggleClass("has-reserves", crew.reserves.length > 0)
 }
 
@@ -283,9 +281,11 @@ function memberRow(n, i, member, reserve) {
 			<button type="button" class="member__step" data-step="1" aria-label="One stock more">+</button>
 		</div>`)
 	}
+	// A member's place stays (the crew size is shared), so they can only step down to the reserves
+	const removeLabel = reserve ? "Remove reserve" : "Move to the reserves"
 	$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__remove">
-		<i class="fa-solid fa-xmark"></i></button>`)
-		.attr({ "aria-label": reserve ? "Remove reserve" : "Remove from the crew", title: reserve ? "Remove reserve" : null }))
+		<i class="fa-solid ${reserve ? "fa-xmark" : "fa-arrow-turn-down"}"></i></button>`)
+		.attr({ "aria-label": removeLabel, title: removeLabel }))
 	updateRow($row, member)
 	return $row
 }
@@ -311,6 +311,7 @@ function updateRow($row, member) {
 	const active = crews[n].active === i
 	const out = member.stocks === 0
 	$row.toggleClass("is-active", active).toggleClass("is-out", out)
+	$row.find(".member__remove").prop("disabled", isBlank(member))
 	$row.find(".member__play").attr({
 		"aria-pressed": active ? "true" : "false",
 		title: active ? "Playing now" : "Make this the player playing now"
@@ -398,10 +399,12 @@ function refresh() {
 		}
 		$(`#crew${n}-next`).prop("disabled", !crew.main.some((m, i) => i !== crew.active && m.stocks > 0))
 	}
-	// Adding a member grows both crews, so it stops once both are full
-	const full = crews[1].main.length >= CREW_MAX && crews[2].main.length >= CREW_MAX
-	$(".roster__add--member").prop("disabled", full)
-		.attr("title", full ? `A crew has at most ${CREW_MAX} members` : "Add a member to both crews")
+	const size = crewSize()
+	$("#crew-size").text(size).toggleClass("is-dirty", size !== Math.max(savedCrews[1].main.length, savedCrews[2].main.length))
+	$("#crew-size-down").prop("disabled", size <= CREW_MIN)
+		.attr("title", size <= CREW_MIN ? `A crew needs at least ${CREW_MIN} members` : "One member fewer in both crews")
+	$("#crew-size-up").prop("disabled", size >= CREW_MAX)
+		.attr("title", size >= CREW_MAX ? `A crew has at most ${CREW_MAX} members` : "One member more in both crews")
 	renderSeats()
 	markPendingChanges()
 }
@@ -614,39 +617,68 @@ function nextPlayer(n) {
 	refresh()
 }
 
+/* Both crews always have the same number of main members: the crew size */
+
+const crewSize = () => Math.max(crews[1].main.length, crews[2].main.length)
+const isBlank = (member) => MEMBER_FIELDS.every((field) => field === "stocks" || !member[field])
+
 /**
- * A reserve is added to crew n only. A member is added to both crews (each
- * one that isn't full yet), since both crews play with the same size.
+ * Give both crews `size` main members. Growing adds blank members. Shrinking
+ * takes away a blank member where there is one; otherwise the last member
+ * steps down to the reserves, so nobody typed in is lost. The member playing
+ * now always keeps their place.
  */
-function addMember(n, reserve) {
+function setCrewSize(size) {
 	readEditors()
-	const grow = reserve ? [n] : [1, 2].filter((c) => crews[c].main.length < CREW_MAX)
-	if (!grow.length) {
-		return
-	}
-	for (const c of grow) {
-		(reserve ? crews[c].reserves : crews[c].main).push(blankMember(c))
-		renderRoster(c)
+	size = Math.min(Math.max(size, CREW_MIN), CREW_MAX)
+	for (const n of [1, 2]) {
+		const crew = crews[n]
+		while (crew.main.length < size) {
+			crew.main.push(blankMember(n))
+		}
+		while (crew.main.length > size) {
+			const candidates = crew.main.map((m, i) => i).filter((i) => i !== crew.active)
+			const blank = candidates.filter((i) => isBlank(crew.main[i])).pop()
+			const i = blank ?? candidates.pop()
+			const [member] = crew.main.splice(i, 1)
+			if (blank === undefined) {
+				crew.reserves.push(member)
+			}
+			if (i < crew.active) {
+				crew.active--
+			}
+		}
+		renderRoster(n)
+		fillEditor(n)
 	}
 	refresh()
-	// Type the new name in the crew whose button was pressed (or the one that grew)
-	const focus = grow.includes(n) ? n : grow[0]
-	$(`#crew${focus}-${reserve ? "reserves" : "members"} .member:last-child .member__name`).trigger("focus")
 }
 
+function changeCrewSize(delta) {
+	setCrewSize(crewSize() + delta)
+}
+
+function addReserve(n) {
+	readEditors()
+	crews[n].reserves.push(blankMember(n))
+	renderRoster(n)
+	refresh()
+	$(`#crew${n}-reserves .member:last-child .member__name`).trigger("focus")
+}
+
+/** A reserve is removed; a main member steps down to the reserves and leaves a blank place */
 function removeMember(n, i, reserve) {
 	readEditor(n)
 	const crew = crews[n]
 	if (reserve) {
 		crew.reserves.splice(i, 1)
 	} else {
-		if (crew.main.length <= CREW_MIN) {
+		const member = crew.main[i]
+		if (isBlank(member)) {
 			return
 		}
-		crew.main.splice(i, 1)
-		if (i < crew.active || crew.active >= crew.main.length) {
-			crew.active = Math.max(crew.active - 1, 0)
-		}
+		crew.main[i] = blankMember(n, member.stocks)
+		crew.reserves.push(member)
 		fillEditor(n)
 	}
 	renderRoster(n)
@@ -818,13 +850,17 @@ function loadSet(x) {
 		}
 		return member
 	}
+	// The event sets the crew size; without one, the larger team does
+	const size = Math.min(Math.max(
+		set.rosterSize?.players || Math.max(set.player1.data.length, set.player2.data.length),
+		CREW_MIN), CREW_MAX)
 	for (const n of [1, 2]) {
 		const side = set[`player${n}`]
 		const main = side.data.map(toMember(n))
+		// The team's start.gg alternates are its reserves, and anyone past the crew size joins them
 		const reserves = (side.reserves || []).map(toMember(n))
-		// More players than a crew can have: the rest wait as reserves
-		reserves.unshift(...main.splice(CREW_MAX))
-		while (main.length < CREW_MIN) {
+		reserves.unshift(...main.splice(size))
+		while (main.length < size) {
 			main.push(blankMember(n, stocks))
 		}
 		crews[n] = { name: sideName(side), active: 0, main, reserves }
