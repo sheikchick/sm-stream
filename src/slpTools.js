@@ -32,6 +32,11 @@ exports.isValidGame = (() => {
     return function(game) {
         const settings = game.getSettings();
 
+        if (!this.isTwoEvenTeams(this.getSlippiTeams(settings.players))) {
+            logging.log("No contest: not a 1v1 or 2v2 game.");
+            return false;
+        }
+
         if(this.hasCPU(settings)) {
             logging.log("No contest: Game included CPU player.");
             return false;
@@ -52,11 +57,6 @@ exports.isValidGame = (() => {
 
         if(stats.playableFrameCount < 2700) {
             logging.log("No contest: Game less than 45 seconds.");
-            return false;
-        }
-
-        if (settings.players.length % 2) {
-            logging.log("No contest: odd number of players.");
             return false;
         }
 
@@ -87,6 +87,16 @@ exports.getSlippiTeams = (players) => {
         : teams.map(t => t.sort((a, b) => a.playerIndex > b.playerIndex ? 1 : -1))
     ).sort((a, b) => a[0].playerIndex > b[0].playerIndex ? 1 : -1)
 };
+
+/**
+ * Whether the teams from getSlippiTeams are a 1v1 or a 2v2: the only games this app tracks,
+ * even in Debug Mode. Free-for-alls, 1v2s, 1v3s and 3-player games are left alone.
+ * @param {Array} teams  getSlippiTeams() result
+ * @returns {Boolean}
+ */
+exports.isTwoEvenTeams = (teams) => teams?.length === 2
+    && teams[0].length === teams[1].length
+    && (teams[0].length === 1 || teams[0].length === 2);
 
 /**
  * Get the winner of a given .slp file
