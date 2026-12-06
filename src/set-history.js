@@ -17,6 +17,17 @@ const {
     readTournamentSets, updateTournamentSets, findTournamentSetsFile, isValidTournamentFolder,
     TOURNAMENTS_DIRECTORY,
 } = require("./data.js");
+const { isDoublesSet } = require("./util.js");
+
+/** "A vs B", or "A & B vs C & D" for doubles, for log lines */
+const setPlayers = (set) => {
+    const doubles = isDoublesSet(set);
+    const team = (t) => {
+        const names = t?.names ?? [];
+        return doubles ? `${names[0] || "?"} & ${names[1] || "?"}` : names[0] || "?";
+    };
+    return `${team(set?.team1)} vs ${team(set?.team2)}`;
+};
 
 /** Friendlies sets are kept in the file but not shown, counted or output (same test as checkSetStart) */
 const isFriendlies = (set) => String(set?.round ?? "").toLowerCase().includes("friendlies");
@@ -194,7 +205,7 @@ exports.routes = (app) => {
                 return tournament;
             });
             const first = changed[index];
-            logging.log(`Set History: edited "${first.team1?.names?.[0]} vs ${first.team2?.names?.[0]}"${linked ? ` (${first.round} and the set linked to it)` : ""} in /${req.params.folder}/`);
+            logging.log(`Set History: edited "${setPlayers(first)}"${linked ? ` (${first.round} and the set linked to it)` : ""} in /${req.params.folder}/`);
             res.json({ changed, vodExists: await isFile(vod.trim()) });
         } catch (e) {
             fail(res, e);
@@ -214,7 +225,7 @@ exports.routes = (app) => {
                 tournament.sets.splice(index, 1);
                 return tournament;
             });
-            logging.log(`Set History: deleted "${removed.team1?.names?.[0]} vs ${removed.team2?.names?.[0]}" (${removed.round}) from /${req.params.folder}/`);
+            logging.log(`Set History: deleted "${setPlayers(removed)}" (${removed.round}) from /${req.params.folder}/`);
             res.json({});
         } catch (e) {
             fail(res, e);
@@ -295,7 +306,7 @@ exports.routes = (app) => {
                 return tournament;
             });
             const [a, b] = [Math.min(index, other), Math.max(index, other)].map((i) => changed[i]);
-            logging.log(`Set History: linked "${a.round}" and "${b.round}" (${a.team1?.names?.[0]} vs ${a.team2?.names?.[0]}) in /${req.params.folder}/ as one VOD`);
+            logging.log(`Set History: linked "${a.round}" and "${b.round}" (${setPlayers(a)}) in /${req.params.folder}/ as one VOD`);
             res.json({ changed });
         } catch (e) {
             fail(res, e);
@@ -316,7 +327,7 @@ exports.routes = (app) => {
                 changed = setsAt(tournament.sets, [index, ...dissolveLoneGroups(tournament.sets)]);
                 return tournament;
             });
-            logging.log(`Set History: unlinked "${changed[index].round}" (${changed[index].team1?.names?.[0]} vs ${changed[index].team2?.names?.[0]}) in /${req.params.folder}/`);
+            logging.log(`Set History: unlinked "${changed[index].round}" (${setPlayers(changed[index])}) in /${req.params.folder}/`);
             res.json({ changed });
         } catch (e) {
             fail(res, e);
