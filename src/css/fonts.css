@@ -1,21 +1,19 @@
 /* Fonts shared by every control panel page. */
 
 /*
-	Noto Color Emoji is used on Chromium-based browsers
+	Twemoji Country Flags, for the country picker (flagpicker.css). Windows has
+	no flag emoji of its own, and this one font looks the same in every
+	browser. Only flags: unicode-range keeps every other character on the
+	next font in the stack. From the country-flag-emoji-polyfill package,
+	licence (CC-BY 4.0 art, Twemoji) in fonts/TwemojiCountryFlags-LICENSE.md.
 */
 
 @font-face {
-	font-family: 'Noto Color Emoji';
-	src: url('fonts/NotoColorEmoji.ttf');
-}
-
-/*
-	Noto Color Emoji COLRv1 is used on Firefox-based browsers
-*/
-
-@font-face {
-	font-family: 'Noto Color Emoji COLRv1';
-	src: url('fonts/Noto-COLRv1-emojicompat.ttf');
+	font-family: 'Twemoji Country Flags';
+	unicode-range: U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067,
+		U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F;
+	src: url('fonts/TwemojiCountryFlags.woff2') format('woff2');
+	font-display: swap;
 }
 
 /* Gilroy */

@@ -8,7 +8,8 @@
 	COUNTRY_ALIASES) and css/flagpicker.css.
 */
 
-const FLAG_NONE = "\u{1F3F3}️";
+// Black flag: shown when no country is set, drawn by the same font as the flags
+const FLAG_NONE = "\u{1F3F4}";
 const flagByName = new Map(countries.map((c) => [c.name, c]));
 const sortedCountries = [...countries].sort((a, b) => a.name.localeCompare(b.name, "en"));
 

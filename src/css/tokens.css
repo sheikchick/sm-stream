@@ -5,7 +5,7 @@
 
 :root {
 	--font: 'Gilroy', sans-serif;
-	--font-emoji: sans-serif, 'Noto Color Emoji', 'Noto Color Emoji COLRv1';
+	--font-emoji: 'Twemoji Country Flags', 'Segoe UI Emoji', sans-serif;
 
 	--fs-xs: 0.75rem;
 	--fs-sm: 0.875rem;
