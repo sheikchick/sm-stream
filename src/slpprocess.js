@@ -180,35 +180,40 @@ exports.gameStart = async (path) => {
         }
     }
 
+    // Only 1v1s and 2v2s are tracked (Debug Mode too): a free-for-all, 1v2 or 3-player game
+    // leaves the overlay, scores and set alone
+    if (!slpTools.isTwoEvenTeams(teams)) {
+        logging.log(`Not a 1v1 or 2v2 game (${teams.map((t) => t.length).join("v")}), not tracked.`);
+        return { game, settings, teams };
+    }
+
     await updateData(MELEE, (info) => {
         // A sudden death continues a drawn game, so it can't start a new set (at 0-0 it would
         // otherwise look like one and move the VOD start past the drawn game)
         if (!slpTools.isSuddenDeath(settings)) {
             this.checkSetStart(info, true);
         }
-        if (teams.length === 2) {
-            teams.forEach(([p1, p2 = {}], index) => {
-                const p1Data = slpTools.getCharacter(p1);
-                const p2Data = slpTools.getCharacter(p2);
-                info[`team${index + 1}`].players[0] = {
-                    ...info[`team${index + 1}`].players[0],
-                    ...p1Data,
-                    port: p1.port
+        teams.forEach(([p1, p2 = {}], index) => {
+            const p1Data = slpTools.getCharacter(p1);
+            const p2Data = slpTools.getCharacter(p2);
+            info[`team${index + 1}`].players[0] = {
+                ...info[`team${index + 1}`].players[0],
+                ...p1Data,
+                port: p1.port
+            };
+            if (settings.players.length === 4) {
+                info.isDoubles = true
+                info[`team${index + 1}`].players[1] = {
+                    ...info[`team${index + 1}`].players[1],
+                    ...p2Data,
+                    port: p2.port
                 };
-                if (settings.players.length === 4) {
-                    info.isDoubles = true
-                    info[`team${index + 1}`].players[1] = {
-                        ...info[`team${index + 1}`].players[1],
-                        ...p2Data,
-                        port: p2.port
-                    };
-                    //TODO: send isDoubles indicator
-                } else {
-                    info.isDoubles = false
-                    //TODO: send isDoubles indicator
-                }
-            });
-        }
+                //TODO: send isDoubles indicator
+            } else {
+                info.isDoubles = false
+                //TODO: send isDoubles indicator
+            }
+        });
         return info;
     });
 
@@ -228,7 +233,7 @@ exports.gameStart = async (path) => {
 exports.gameMid = async (gameObj) => {
     const { game, teams } = gameObj;
     try {
-        if (teams?.length === 2) {
+        if (slpTools.isTwoEvenTeams(teams)) {
             const playersLatestFrame = game.getLatestFrame()?.players;
             if (!playersLatestFrame) {
                 logging.warn("Warning in gameMid - game.getLatestFrame() failed")
@@ -267,8 +272,10 @@ exports.gameMid = async (gameObj) => {
  */
 exports.gameEnd = async ({ game, settings, teams }) => {
     global.gameInProgress = false;
-    //if debug mode disabled and if the game is not valid
-    if (config["Slippi"]["Debug Mode"] === "false" && !slpTools.isValidGame(game)) {
+    // Not scored: a game that isn't a 1v1 or 2v2 (even in Debug Mode, which only lets through
+    // short, low-damage or LRA-Start games), or with Debug Mode off one isValidGame refuses
+    if (!slpTools.isTwoEvenTeams(teams)
+        || (config["Slippi"]["Debug Mode"] === "false" && !slpTools.isValidGame(game))) {
         if (!slpTools.hasCPU(settings) || config["Slippi"]["Debug Mode"] === "true") {
             changeScene(config["OBS"]["Scenes"]["Game end scene"])
         }
@@ -292,9 +299,8 @@ exports.gameEnd = async ({ game, settings, teams }) => {
     const winnerPlayerNumber = teams
         .findIndex((t) => t.find(({ playerIndex }) => playerIndex === winner[0].playerIndex)) + 1;
 
-    // Only 2-sided games can be scored (e.g. not a 4-player free-for-all, possible in Debug Mode)
-    if (teams.length !== 2 || (winnerPlayerNumber !== 1 && winnerPlayerNumber !== 2)) {
-        logging.warn(`Could not match the winner to one of two teams (${teams.length} teams), game not scored.`);
+    if (winnerPlayerNumber !== 1 && winnerPlayerNumber !== 2) {
+        logging.warn("Could not match the winner to one of the two teams, game not scored.");
         return;
     }
 
