@@ -16,7 +16,8 @@ const { loadObs } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
 const startgg = require("./startgg.js");
-const { readData, writeData, updateTournament, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
+const setHistory = require("./set-history.js");
+const { readData, writeData, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
 const { checkSetStart, test } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
@@ -124,7 +125,7 @@ fs.readdir(layoutsDir, { withFileTypes: true }).then((files) => {
                     });
                     break;
                 case "database":
-                case "tools":
+                case "set-history":
                     res.render(layout, guiData())
                     break;
                 default:
@@ -434,17 +435,9 @@ app.post("/startgg", async (req, res) => {
     }
 });
 
-/* START.GG SETS */
+/* SET HISTORY PAGE */
 
-app.all("/update-set", (req, res) => {
-    updateTournament(req.body.data, req.body.index, req.body.tournament)
-        .then(() => {
-            res.sendStatus(200);
-        }).catch((e) => {
-            logging.error(`Failed to update set - ${e}`)
-            res.sendStatus(500);
-        })
-});
+setHistory.routes(app);
 
 /* CHARACTER INFO ENDPOINTS */
 

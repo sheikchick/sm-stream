@@ -3,8 +3,7 @@ const path = require("path");
 const slpTools = require("./slptools.js");
 const logging = require("./logging.js");
 const { SlippiGame } = require("@slippi/slippi-js");
-const { readData, writeData, updateData, MELEE, MATCHRESULT, TOURNAMENTSETS } = require("./data.js");
-const { appendFile, readFile, writeFile, mkdir } = require("fs/promises");
+const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, MELEE, MATCHRESULT } = require("./data.js");
 const { getTimecode, getDirectory } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const startgg = require("./startgg.js")
@@ -12,7 +11,6 @@ const { changeScene } = require('./obs.js');
 
 const { delayPromiseStart } = require("./util.js")
 
-const FORMAT = "utf8";
 
 const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
 
@@ -64,41 +62,36 @@ exports.checkSetStart = (() => {
  * and if enabled in the config, will create the output .mp4 file corresponding to the set.
  */
 const checkSetEnd = async (info) => {
-    const createFile = (jsonFile, data, info, tournamentName) => {
-        appendFile(jsonFile, "", FORMAT)
+    const saveSet = (tournamentFolder, data, info) => {
+        updateTournamentSets(tournamentFolder, (tournament) => {
+            // Files from before tournament names were stored take the name of the set being added
+            if (!tournament.named && info.tournament) {
+                tournament.tournamentName = info.tournament;
+            }
+            tournament.sets.push(data);
+            return tournament;
+        }, { create: true })
             .then(() => {
-                readFile(jsonFile, FORMAT)
-                    .then((readFile) => {
-                        var parsedFile
-                        try {
-                            parsedFile = JSON.parse(readFile)
-                        } catch (e) {
-                            parsedFile = []
-                        }
-                        parsedFile.push(data)
-                        //write to tournament json file
-                        writeFile(jsonFile, JSON.stringify(parsedFile), FORMAT)
-                            .then(() => {
-                                logging.log(`Match data "${info.team1.players[0].name} vs ${info.team2.players[0].name}" written to /${tournamentName}/`)
-                                global.timecode = ""
-                                //submit data to start.gg
-                                if (config["start.gg"]["Auto-submit sets"] === "true") {
-                                    startgg.submitStartggSet(data, info.startgg.startggSwapped)
-                                }
-                                //write to match-result for data purposes
-                                writeData(MATCHRESULT, data)
-                                    .then(() => {
-                                        logging.log(`Wrote match data to match-result.json`)
-                                    })
-                                    .catch((e) => {
-                                        logging.error(`Failed to write match-result.json: ${e}`);
-                                    });
-                            })
+                logging.log(`Match data "${info.team1.players[0].name} vs ${info.team2.players[0].name}" written to /${tournamentFolder}/`)
+                global.timecode = ""
+                //submit data to start.gg
+                if (config["start.gg"]["Auto-submit sets"] === "true") {
+                    startgg.submitStartggSet(data, info.startgg.startggSwapped)
+                }
+                //write to match-result for data purposes
+                writeData(MATCHRESULT, data)
+                    .then(() => {
+                        logging.log(`Wrote match data to match-result.json`)
                     })
+                    .catch((e) => {
+                        logging.error(`Failed to write match-result.json: ${e}`);
+                    });
             })
-            .catch((e) =>
-                logging.error(`Failed to write ${jsonFile}: ${e}`
-                ));
+            .catch((e) => {
+                // Log the set itself, so it can be added back by hand
+                logging.error(`Failed to save the set to /${tournamentFolder}/ - ${e?.message ?? e}`);
+                logging.error(JSON.stringify(data));
+            });
     }
 
     const firstTo = getFirstTo(info.bestOf);
@@ -109,9 +102,6 @@ const checkSetEnd = async (info) => {
                     .then((directory) => {
                         recordLive.getLatestRecordingFile(directory)
                             .then((vod) => {
-                                const tournamentName = info.tournament ? info.tournament.replace(/[^a-z0-9]/gi, "-") : 'default'
-                                const tournamentPath = path.join("data/json/tournaments/", tournamentName);
-                                const jsonFile = path.join("data/json/tournaments/", tournamentName, TOURNAMENTSETS);
                                 const winner = info.team1.score >= firstTo ? 1 : info.team2.score >= firstTo ? 2 : 0 //0 should never occur
                                 const data = {
                                     team1: {
@@ -136,10 +126,7 @@ const checkSetEnd = async (info) => {
                                     isDoubles: info.isDoubles,
                                     games: currentSet
                                 }
-                                //create the tournament folder (and data/json/tournaments/ if missing); no error if it exists
-                                mkdir(tournamentPath, { recursive: true })
-                                    .then(() => createFile(jsonFile, data, info, tournamentName))
-                                    .catch((e) => logging.error(`Failed to create ${tournamentPath}: ${e}`))
+                                saveSet(tournamentFolder(info.tournament), data, info)
                                 // The .bat line is always written, but only if OBS was recording at set end
                                 if (finalTimecode) {
                                     const autoOutputVods = config["OBS"]["Output"]["Auto-output VODs"] === "true"

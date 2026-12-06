@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+
+<html lang="en" data-theme="default">
+
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>sm-stream - Set History</title>
+	<script src="scripts/jquery-3.4.1.min.js"></script>
+	<script src="scripts/common.js"></script>
+	<script src="scripts/set-history.js"></script>
+
+	<script src="scripts/fontawesome.min.js"></script>
+	<script src="scripts/solid.min.js"></script>
+	<link rel="stylesheet" type="text/css" href="css/fonts.css">
+	<link rel="stylesheet" type="text/css" href="css/tokens.css">
+	<link rel="stylesheet" type="text/css" href="css/themes/default.css">
+	<link rel="stylesheet" type="text/css" href="css/base.css">
+	<link rel="stylesheet" type="text/css" href="css/set-history.css">
+	<link rel="icon" href="favicon.ico">
+</head>
+
+<body>
+	{{> footer}}
+	<div class="page">
+		<section class="panel tournament-panel" aria-labelledby="tournament-title">
+			<header class="panel__head">
+				<h2 class="panel__title" id="tournament-title"><i class="fa-solid fa-trophy"></i>Tournament</h2>
+				<span id="tournament-file" class="panel__meta"></span>
+			</header>
+			<div class="panel__body">
+				<div class="tournament__fields">
+					<label class="field tournament__pick">
+						<span class="field__label">Folder</span>
+						<select id="tournament-select" aria-label="Tournament folder"></select>
+					</label>
+					<div class="field tournament__name">
+						<label class="field__label" for="tournament-name">Tournament name</label>
+						<div class="inline-save">
+							<input type="text" id="tournament-name" autocomplete="off" spellcheck="false">
+							<button type="button" id="tournament-name-save" class="btn btn--sm" disabled>
+								<i class="fa-solid fa-floppy-disk"></i>Save</button>
+						</div>
+					</div>
+					<div class="tournament__output">
+						<button type="button" id="output-all" class="btn" disabled
+							title="Cut every set's VOD again, one after another">
+							<i class="fa-solid fa-film"></i><span class="btn__label">Output all VODs</span></button>
+						<button type="button" id="output-stop" class="btn btn--ghost" hidden
+							title="Stop after the set being cut now">
+							<i class="fa-solid fa-stop"></i>Stop</button>
+					</div>
+				</div>
+				<p id="tournament-status" class="status" role="status"></p>
+			</div>
+		</section>
+
+		<div id="main">
+			<section class="panel sets-panel" aria-labelledby="sets-title">
+				<header class="panel__head sets-panel__head">
+					<h2 class="panel__title" id="sets-title"><i class="fa-solid fa-list"></i>Sets</h2>
+					<span id="set-count" class="panel__meta"></span>
+					<input type="search" id="set-search" class="search" placeholder="Search players or rounds"
+						aria-label="Search sets" autocomplete="off" spellcheck="false">
+				</header>
+				<div id="set-list" class="set-list"></div>
+				<p id="sets-empty" class="sets__empty" hidden></p>
+			</section>
+
+			<aside class="panel recordings-panel" aria-labelledby="recordings-title">
+				<header class="panel__head">
+					<h2 class="panel__title" id="recordings-title"><i class="fa-solid fa-video"></i>Recordings</h2>
+				</header>
+				<div class="panel__body">
+					<p class="recordings__help">Recordings moved since the event? Change a recording's path once and
+						every set using it follows.</p>
+					<div id="recording-list" class="recording-list"></div>
+					<form id="relink-folder" class="relink-folder" autocomplete="off">
+						<label class="field__label" for="relink-folder-path">Find missing recordings in a folder</label>
+						<div class="inline-save">
+							<input type="text" id="relink-folder-path" placeholder="e.g. D:\OBS\Cult Classic"
+								spellcheck="false">
+							<button type="submit" class="btn btn--sm"><i class="fa-solid fa-folder-open"></i>Find</button>
+						</div>
+					</form>
+					<p id="recordings-status" class="status" role="status"></p>
+				</div>
+			</aside>
+		</div>
+	</div>
+</body>
+
+</html>
