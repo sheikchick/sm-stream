@@ -1,5 +1,6 @@
 const path = require("path");
 const { access } = require("fs/promises");
+const { randomUUID } = require("crypto");
 
 const slpTools = require("./slptools.js");
 const logging = require("./logging.js");
@@ -18,24 +19,80 @@ const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
 // Marks a Grand Final player as coming from losers: "Name" or "Name (L)" -> "Name (L)"
 const markLoser = (name) => name.replace(/\s*(?:\(L\))?$/, " (L)");
 
+const isLoser = (name = "") => /\(L\)\s*$/.test(name);
+
 // "Grand Final(s)", but not its reset
 const isGrandFinal = (round = "") => /grand final/i.test(round) && !/reset/i.test(round);
+
+// "Grand Final(s)" or its reset
+const isGrandFinalOrReset = (round = "") => /grand final/i.test(round);
+
+/** The set's players without their " (L)" marks, sorted: a Grand Final and its reset have the same ones */
+const setPlayers = (info) => [info.team1, info.team2]
+    .flatMap((team) => team.players.slice(0, info.isDoubles ? 2 : 1))
+    .map((player) => String(player?.name ?? "").replace(/\s*\(L\)\s*$/, "").trim())
+    .sort();
+
+const samePlayers = (a, b) => a.length === b.length && a.every((name, i) => name === b[i]);
 
 /**
  * The set being played lives in memory (global.currentSet, global.timecode) and in
  * current-set.json, so restarting the app mid-set keeps its games and VOD start.
  * `setRecording` is the recording the set started in, to spot OBS starting a new one.
  * `setInProgress` is true from the set's start until it's saved.
+ * `heldVod` is a Grand Final the losers-side player won ({ group, folder, tournamentName, players }):
+ * its VOD isn't cut when it ends but with its reset, as one VOD. See releaseHeldVod.
  */
 let setRecording = "";
 let setInProgress = false;
+let heldVod = null;
 
 const saveCurrentSet = () => writeData(CURRENTSET, {
     inProgress: setInProgress,
     games: currentSet,
     timecode: global.timecode,
-    recording: setRecording
+    recording: setRecording,
+    heldVod
 }).catch((e) => logging.error(`Failed to save current-set.json - ${e?.message ?? e}`));
+
+/**
+ * Cut a set's VOD after the 15s the recording runs on past its end ("Auto-output VODs"), or
+ * write its .bat line straight away when that's off
+ */
+const outputVod = (set, tournamentName) => {
+    const autoOutputVods = config["OBS"]["Output"]["Auto-output VODs"] === "true";
+    if (autoOutputVods) logging.log("Saving VOD in 20s");
+    setTimeout(() => { recordLive.createVod(set, tournamentName) }, autoOutputVods ? 20000 : 0);
+};
+
+/**
+ * No reset is coming for the held Grand Final (start.gg has none, or another set started):
+ * unlink it and cut its VOD on its own.
+ */
+const releaseHeldVod = (reason) => {
+    const held = heldVod;
+    if (!held) {
+        return;
+    }
+    heldVod = null;
+    saveCurrentSet();
+    logging.log(`${reason}: saving the Grand Final's VOD on its own`);
+    let grandFinal;
+    updateTournamentSets(held.folder, (tournament) => {
+        grandFinal = tournament.sets.find((set) => set.vodGroup === held.group);
+        if (!grandFinal) {
+            return undefined;
+        }
+        delete grandFinal.vodGroup;
+        return tournament;
+    })
+        .then(() => {
+            if (grandFinal && recordLive.hasTimecodes(grandFinal)) {
+                outputVod(grandFinal, held.tournamentName);
+            }
+        })
+        .catch((e) => logging.error(`Failed to save the Grand Final's VOD - ${e?.message ?? e}`));
+};
 
 /** Pick up the set that was being played when the app last stopped */
 exports.loadCurrentSet = async () => {
@@ -48,6 +105,7 @@ exports.loadCurrentSet = async () => {
     global.timecode = saved.timecode;
     setRecording = saved.recording;
     setInProgress = saved.inProgress;
+    heldVod = saved.heldVod;
     if (saved.games.length && saved.timecode !== "") {
         logging.log(`Carrying on the current set: ${saved.games.length} game(s) already played`);
     }
@@ -73,6 +131,11 @@ exports.checkSetStart = (() => {
 
     return (info, isGameStart) => {
         const round = info.round?.toLowerCase();
+        // A held Grand Final VOD waits for the reset: anything else means there isn't one
+        if (heldVod && !(isGrandFinalOrReset(round) && tournamentFolder(info.tournament) === heldVod.folder
+            && samePlayers(setPlayers(info), heldVod.players))) {
+            releaseHeldVod("Another set started after the Grand Final");
+        }
         if (round.includes(CREWS)) {
             currentSet = []; //clear set
             setInProgress = false;
@@ -157,7 +220,8 @@ const loadGrandFinalReset = async (data, reportedSets) => {
  * and if enabled in the config, will create the output .mp4 file corresponding to the set.
  */
 const checkSetEnd = async (info) => {
-    const saveSet = (tournamentFolder, data, info) => {
+    /** afterSave(tournament) runs once the set is written, with the file's sets (null if writing failed) */
+    const saveSet = (tournamentFolder, data, info, afterSave) => {
         updateTournamentSets(tournamentFolder, (tournament) => {
             // Files from before tournament names were stored take the name of the set being added
             if (!tournament.named && info.tournament) {
@@ -166,8 +230,9 @@ const checkSetEnd = async (info) => {
             tournament.sets.push(data);
             return tournament;
         }, { create: true })
-            .then(() => {
+            .then((tournament) => {
                 logging.log(`Match data "${info.team1.players[0].name} vs ${info.team2.players[0].name}" written to /${tournamentFolder}/`)
+                afterSave(tournament)
                 global.timecode = ""
                 setInProgress = false
                 saveCurrentSet()
@@ -194,6 +259,8 @@ const checkSetEnd = async (info) => {
                 // Log the set itself, so it can be added back by hand
                 logging.error(`Failed to save the set to /${tournamentFolder}/ - ${e?.message ?? e}`);
                 logging.error(JSON.stringify(data));
+                afterSave(null);
+                saveCurrentSet();
             });
     }
 
@@ -210,6 +277,21 @@ const checkSetEnd = async (info) => {
                                     logging.warn(`OBS started a new recording during this set: it began in "${setRecording}" but is saved with "${recording}". Check its times on the Set History page.`)
                                 }
                                 const winner = info.team1.score >= firstTo ? 1 : info.team2.score >= firstTo ? 2 : 0 //0 should never occur
+                                const folder = tournamentFolder(info.tournament)
+                                const players = setPlayers(info)
+                                const [winnerTeam, loserTeam] = winner === 2 ? [info.team2, info.team1] : [info.team1, info.team2]
+                                // The reset of a held Grand Final shares its VOD, if it's in the same recording
+                                // (otherwise the Grand Final is cut on its own). A Grand Final the losers-side
+                                // player won goes to a reset, so it holds its VOD for that.
+                                const resetOfHeld = !!heldVod && heldVod.folder === folder
+                                    && isGrandFinalOrReset(info.round) && samePlayers(players, heldVod.players)
+                                const isHeldReset = resetOfHeld && heldVod.recording === recording
+                                if (resetOfHeld && !isHeldReset) {
+                                    releaseHeldVod("The reset is in a different recording from the Grand Final")
+                                }
+                                const holdsVod = !isHeldReset && isGrandFinal(info.round)
+                                    && isLoser(winnerTeam.players[0].name) && !isLoser(loserTeam.players[0].name)
+                                const vodGroup = isHeldReset ? heldVod.group : holdsVod ? randomUUID() : undefined
                                 const data = {
                                     team1: {
                                         entrantId: info.startgg.startggSwapped ? info.startgg.entrant2.id : info.startgg.entrant1.id,
@@ -230,17 +312,35 @@ const checkSetEnd = async (info) => {
                                     setId: info.startgg.setId,
                                     winner: winner,
                                     timecodes: [timecode, recordLive.timecodeOffset(finalTimecode, 15000)],
+                                    ...(vodGroup ? { vodGroup } : {}),
                                     isDoubles: info.isDoubles,
                                     games: currentSet
                                 }
-                                saveSet(tournamentFolder(info.tournament), data, info)
-                                // The .bat line is always written, but only if OBS was recording at set end
-                                if (finalTimecode) {
-                                    const autoOutputVods = config["OBS"]["Output"]["Auto-output VODs"] === "true"
-                                    if (autoOutputVods) logging.log("Saving VOD in 20s")
-                                    // wait so the recording covers the 15s after the set ends
-                                    setTimeout(() => { recordLive.createVod(data, info.tournament) }, autoOutputVods ? 20000 : 0)
-                                }
+                                saveSet(folder, data, info, (tournament) => {
+                                    if (isHeldReset) {
+                                        heldVod = null
+                                    } else if (holdsVod) {
+                                        heldVod = { group: vodGroup, folder, tournamentName: info.tournament ?? "", players, recording }
+                                        logging.log("The losers-side player won the Grand Final: its VOD will be saved with the reset, as one VOD")
+                                        return
+                                    }
+                                    // The .bat line is always written, but only if OBS was recording at set end
+                                    if (!finalTimecode) {
+                                        return
+                                    }
+                                    if (!isHeldReset || !tournament) {
+                                        outputVod(data, info.tournament)
+                                        return
+                                    }
+                                    const { vod, linked } = recordLive.vodOf(tournament.sets, data)
+                                    if (recordLive.hasTimecodes(vod)) {
+                                        outputVod(vod, info.tournament)
+                                    } else {
+                                        // The Grand Final has no times (OBS wasn't recording when it ended)
+                                        logging.warn("The Grand Final has no times, so the reset's VOD is saved on its own")
+                                        linked.filter(recordLive.hasTimecodes).forEach((set) => outputVod(set, info.tournament))
+                                    }
+                                })
                             })
                     })
             })

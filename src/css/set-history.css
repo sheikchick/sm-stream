@@ -386,6 +386,28 @@
 	color: var(--err);
 }
 
+/*
+	A set's round, players and games. Linked sets (a Grand Final and its reset,
+	cut as one VOD) are two parts of one card, split by a line, sharing one
+	Start, End and recording below them.
+*/
+.set__part {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.set__part + .set__part {
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--border);
+}
+
+/* "Link as one VOD" between two cards that could be */
+.set-link {
+	display: flex;
+	justify-content: center;
+}
+
 .sets__empty {
 	margin: 0;
 	padding: var(--space-5) var(--space-3);

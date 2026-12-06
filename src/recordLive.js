@@ -32,14 +32,42 @@ const createFfmpeg = () => {
 /** Folder VODs and clips are saved in: 'Output path' in the config, or vods/ next to the app */
 exports.outputDirectory = () => config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods");
 
-/** A set's VOD file name: "A vs B – Tournament – Round.mp4" (A & B in doubles; every Pools round is "Pools") */
+/**
+ * A set's VOD file name: "A vs B – Tournament – Round.mp4" (A & B in doubles; every Pools round is
+ * "Pools"). Names lose their " (L)" mark, which would give away a Grand Final's result.
+ */
 exports.vodFileName = (set, tournamentName) => {
     const doubles = isDoublesSet(set);
+    const name = (n) => String(n ?? "").replace(/\s*\(L\)\s*$/, "").trim();
     const team = (t) => replaceIllegal(doubles
-        ? `${t?.names?.[0] ?? ""} & ${t?.names?.[1] ?? ""}`
-        : `${t?.names?.[0] ?? ""}`).trim();
+        ? `${name(t?.names?.[0])} & ${name(t?.names?.[1])}`
+        : name(t?.names?.[0])).trim();
     const round = String(set?.round ?? "");
     return `${team(set?.team1)} vs ${team(set?.team2)} – ${replaceIllegal(String(tournamentName ?? "")).trim()} – ${round.startsWith("Pools") ? "Pools" : replaceIllegal(round).trim()}.mp4`;
+};
+
+/** Whether a set's timecodes are a start and a later end, in ms */
+exports.hasTimecodes = (set) => Array.isArray(set?.timecodes) && set.timecodes.length === 2
+    && set.timecodes.every((t) => Number.isInteger(t) && t >= 0) && set.timecodes[1] > set.timecodes[0];
+
+/**
+ * What to cut for a set's VOD. Sets linked by `vodGroup` (a Grand Final and its reset) make one VOD
+ * from the first one's start to the last one's end (file order), named after the first (so
+ * "– Grand Final"). Sets are only linked within one recording; a group that isn't (edited by hand)
+ * counts as unlinked, as it does on the Set History page.
+ * @param {object[]} sets the tournament's sets
+ * @param {object} set    one of them
+ * @returns {{ vod: object, linked: object[] }} `vod` is set-shaped (names, round, recording,
+ *          timecodes) for createVod/cutVod; `linked` is every set it covers, in file order.
+ *          Check hasTimecodes(vod) before cutting it.
+ */
+exports.vodOf = (sets, set) => {
+    const linked = set?.vodGroup ? sets.filter((s) => s?.vodGroup === set.vodGroup) : [];
+    if (linked.length < 2 || linked.some((s) => s.vod !== set.vod)) {
+        return { vod: set, linked: [set] };
+    }
+    const [first, last] = [linked[0], linked.at(-1)];
+    return { vod: { ...first, timecodes: [first.timecodes?.[0], last.timecodes?.[1]] }, linked };
 };
 
 /** Append the set's ffmpeg command to the tournament's _vods.bat, and cut the VOD if 'Auto-output VODs' is on */
