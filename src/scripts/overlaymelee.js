@@ -122,6 +122,26 @@ function update() {
 }
 
 
+// The start.gg set in melee.json when the page last read it, to spot the server changing it
+let serverSetId
+
+/** Show a start.gg set (melee.json's startgg) as the current set */
+function showStartggSet(startgg) {
+	startggSwapped = startgg.startggSwapped
+	if (!startgg.setId) {
+		clearStartGGSet()
+		return
+	}
+	$(".no-set").hide()
+	$("#startgg-p1-entrant").text(startgg.entrant1.id || "")
+	$("#startgg-p1-name").text(startgg.entrant1.name || "")
+	$("#startgg-p2-entrant").text(startgg.entrant2.id || "")
+	$("#startgg-p2-name").text(startgg.entrant2.name || "")
+	$("#startgg-set-round").text(startgg.round || "")
+	$("#startgg-set-id").text(startgg.setId || "")
+	$("#current-set-wrapper-info>.wrapper").show()
+}
+
 function loadInitialChanges() {
 	$("#tournament-slug").val(localStorage.getItem("startggSlug") || "")
 	$.ajax({
@@ -131,16 +151,8 @@ function loadInitialChanges() {
 		success: function (response) {
 			info = fixInfo(response);
 			//startgg
-			startggSwapped = info.startgg.startggSwapped
 			if(info.startgg.setId) {
-				$(".no-set").hide()
-				$("#startgg-p1-entrant").text(info.startgg.entrant1.id || "")
-				$("#startgg-p1-name").text(info.startgg.entrant1.name || "")
-				$("#startgg-p2-entrant").text(info.startgg.entrant2.id || "")
-				$("#startgg-p2-name").text(info.startgg.entrant2.name || "")
-				$("#startgg-set-round").text(info.startgg.round || "")
-				$("#startgg-set-id").text(info.startgg.setId || "")
-				$("#current-set-wrapper-info>.wrapper").show()
+				showStartggSet(info.startgg)
 				loadInitialStartGG(info)
 			}
 			
@@ -163,8 +175,6 @@ function loadChanges() {
 		url: "/melee.json",
 		data: {},
 		success: function (response) {
-			let scoreChanged = false;
-
 			infoRaw = response;
 			info = fixInfo(response);
 			//load team1 data
@@ -176,7 +186,6 @@ function loadChanges() {
 			}
 
 			if ($("#p1-score-actual").attr("data-score") != info.team1.score) {
-				scoreChanged = true
 				setLiveScore(1, info.team1.score)
 				document.getElementById("p1-score-change").value = info.team1.score
 			}
@@ -190,7 +199,6 @@ function loadChanges() {
 			}
 
 			if ($("#p2-score-actual").attr("data-score") != info.team2.score) {
-				scoreChanged = true
 				setLiveScore(2, info.team2.score)
 				document.getElementById("p2-score-change").value = info.team2.score
 			}
@@ -206,26 +214,18 @@ function loadChanges() {
 			$("#round-actual").text(info.round)
 			$("#best-of-actual").text("Bo" + info.bestOf)
 
-			//Handle Grand Finals Reset with start.gg after 10 seconds
-			//Runs every second, need to add an end clause
-
-			if (scoreChanged && (info.round === "Grand Final" || info.round === "Grand Finals")) {
-				let { l: p1L } = getName(info.team1.players[0].name)
-				let { l: p2L } = getName(info.team2.players[0].name)
-				let firstTo = Math.ceil(info.bestOf / 2)
-				if ((p1L && info.team1.score === firstTo) || (p2L && info.team2.score === firstTo)) {
-					setTimeout(() => {
-						findStartGGSet("Grand Final Reset")
-						setTimeout(() => {
-							fixLosers("Grand Final Reset")
-							setLiveScore(1, 0)
-							document.getElementById("p1-score-change").value = 0
-							setLiveScore(2, 0)
-							document.getElementById("p2-score-change").value = 0
-						}, 2000)
-					}, 10000)
+			// The server moved to another start.gg set (after a Grand Final, its reset): show it,
+			// so an Update doesn't send the old one back
+			if (serverSetId !== undefined && info.startgg.setId !== serverSetId) {
+				showStartggSet(info.startgg)
+				$("#round-change").val(info.round)
+				$("#p1-name").val(infoRaw?.team1?.players?.[0]?.name ?? "")
+				$("#p2-name").val(infoRaw?.team2?.players?.[0]?.name ?? "")
+				if (info.startgg.setId) {
+					getSetProgress(info.startgg.setId)
 				}
 			}
+			serverSetId = info.startgg.setId
 
 			updateLiveSummary()
 			markPendingChanges()
