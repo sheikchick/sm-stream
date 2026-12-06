@@ -2,6 +2,8 @@
 Automatic Super Smash Bros Melee stream application using slippi-js, with startgg integration
 | ⚠️ This application was developed for Windows. It has not been tested on Linux / Unix |
 |-|
+## AI disclaimer
+From 2019 until November 2026, this project was untouched by AI. Modern iterations of this project benefit from the use of Claude Code. If you wish to use this project in its original form, before Claude or any AI assisted coding tool has influence, please see the `classic` branch. It will forever be untouched by such tools, however it has a host of issues that have since been fixed on the `main` branch, including crashes, breaking issues, and minor security concerns.
 # Running
 This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.org/) available.
 | :memo: We recommend `.../ffmpeg/bin` has an PATH environmental variable set up on Windows. See [HERE](https://www.architectryan.com/2018/03/17/add-to-the-path-on-windows-10/) if you need assistance |
