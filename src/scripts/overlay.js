@@ -45,7 +45,7 @@ function hoverListeners() {
 	$("#swap-info").hover(...highlight("hl-info", $cards))
 	if (!hideSwapAll) {
 		$("#swap-chars").hover(...highlight("hl-chars", $cards))
-		$("#swap-all").hover(...highlight("hl-info hl-chars", $cards))
+		$("#swap-all").hover(...highlight("hl-info hl-chars hl-score", $cards))
 	} else {
 		$("#swap-all, #swap-chars").prop("hidden", true).prop("disabled", true)
 	}
@@ -186,7 +186,11 @@ function changeScore(value, player) {
 	$(`#p${player}-score-change`).val(parseInt(initialScore) + value)
 }
 
-function swapSides(info, characters) {
+/**
+ * Swap the two sides' player info, characters and/or scores (Swap all does all three).
+ * Only the fields change: nothing is sent until Update.
+ */
+function swapSides(info, characters, scores = false) {
 	if (info) {
 		console.log(startggSwapped)
 		startggSwapped = !startggSwapped
@@ -274,6 +278,11 @@ function swapSides(info, characters) {
 		$("#p2d-character-change").attr("character", p1d.character);
 		$("#p2d-character-change").attr("colour", p1d.colour);
 		$("#p2d-character-change").attr("src", `static/img/${GAME}/csp_icons/${p1d.character}/${p1d.colour}.png`);
+	}
+	if (scores) {
+		const p1Score = $("#p1-score-change").val();
+		$("#p1-score-change").val($("#p2-score-change").val());
+		$("#p2-score-change").val(p1Score);
 	}
 }
 
