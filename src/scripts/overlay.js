@@ -43,12 +43,7 @@ function hoverListeners() {
 	]
 	const $cards = $(".team-card")
 	$("#swap-info").hover(...highlight("hl-info", $cards))
-	if (!hideSwapAll) {
-		$("#swap-chars").hover(...highlight("hl-chars", $cards))
-		$("#swap-all").hover(...highlight("hl-info hl-chars hl-score", $cards))
-	} else {
-		$("#swap-all, #swap-chars").prop("hidden", true).prop("disabled", true)
-	}
+	$("#swap-chars").hover(...highlight("hl-chars", $cards))
 	$("#team1-swap").hover(...highlight("hl-info", $("#p1-info-change")))
 	$("#team2-swap").hover(...highlight("hl-info", $("#p2-info-change")))
 }
@@ -187,10 +182,45 @@ function changeScore(value, player) {
 }
 
 /**
- * Swap the two sides' player info, characters and/or scores (Swap all does all three).
+ * Swap Chars. While Slippi is tracking a set, it takes a second click: Slippi puts each
+ * port's characters, wins and games on the same side every game, so characters swapped
+ * away from their port end up on the wrong player and the next game swaps them back.
+ */
+async function swapCharacters(button) {
+	const $button = $(button)
+	const $label = $button.find(".btn__label")
+	const reset = () => {
+		clearTimeout($button.data("confirmTimer"))
+		$button.removeData("armed").off("blur.confirm")
+		$label.text("Chars")
+		$button.attr("title", "Swap characters between sides")
+		flashState($button, "")
+	}
+	if ($button.data("armed")) {
+		reset()
+		swapSides(false, true)
+		return
+	}
+	const set = await fetch("/current-set.json", { cache: "no-store" })
+		.then((r) => r.ok ? r.json() : {})
+		.catch(() => ({}))
+	if (!set.inProgress) {
+		swapSides(false, true)
+		return
+	}
+	$button.data("armed", true)
+	$label.text("Slippi set on: sure?")
+	$button.attr("title", "Slippi is tracking this set and puts characters by port: swapped ones go on the wrong player. Click again to swap anyway.")
+	flashState($button, "warn", 0)
+	$button.data("confirmTimer", setTimeout(reset, 4000))
+	$button.one("blur.confirm", reset)
+}
+
+/**
+ * Swap the two sides' player info and/or characters.
  * Only the fields change: nothing is sent until Update.
  */
-function swapSides(info, characters, scores = false) {
+function swapSides(info, characters) {
 	if (info) {
 		console.log(startggSwapped)
 		startggSwapped = !startggSwapped
@@ -278,11 +308,6 @@ function swapSides(info, characters, scores = false) {
 		$("#p2d-character-change").attr("character", p1d.character);
 		$("#p2d-character-change").attr("colour", p1d.colour);
 		$("#p2d-character-change").attr("src", `static/img/${GAME}/csp_icons/${p1d.character}/${p1d.colour}.png`);
-	}
-	if (scores) {
-		const p1Score = $("#p1-score-change").val();
-		$("#p1-score-change").val($("#p2-score-change").val());
-		$("#p2-score-change").val(p1Score);
 	}
 }
 

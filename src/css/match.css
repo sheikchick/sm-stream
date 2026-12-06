@@ -487,7 +487,6 @@ input.name {
    be mistaken for the solid outline of an unsaved field (.is-dirty) */
 .team-card.hl-info :is(input.prefix, input.name, input.pronouns, input.slug, .flag-picker),
 .team-card.hl-chars .csp,
-.team-card.hl-score .stepper,
 .seats__row:has(> .seat-changer--sides:is(:hover, :focus-visible)) .seat,
 .seat-pair:has(> .seat-changer:is(:hover, :focus-visible)) .seat {
 	/* A filter, not box-shadow, so fields keep their inset underline */

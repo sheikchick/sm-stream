@@ -98,8 +98,11 @@ exports.updateData = async (file, change) => {
  * current-set.json: the set being played, kept so a restart mid-set doesn't lose it (see
  * slpprocess.js). `games` as checkSetEnd saves them, `timecode` where the set starts in the
  * recording (ms, or "" when unknown) and `recording` the file it was recording to then.
+ * `inProgress` is true from a set's start until it's saved (the Melee page warns before
+ * swapping characters then).
  */
 exports.fixCurrentSet = (json) => ({
+    inProgress: json?.inProgress === true,
     games: Array.isArray(json?.games) ? json.games : [],
     timecode: Number.isFinite(json?.timecode) ? json.timecode : "",
     recording: typeof json?.recording === "string" ? json.recording : ""

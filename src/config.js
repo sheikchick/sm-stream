@@ -23,6 +23,8 @@ const migrate = (config) => {
     const before = JSON.stringify(config);
     // Empty means remote access is off (see auth.js)
     if (config?.["Web"]) config["Web"] = insertAfter(config["Web"], "Port", "Remote password", "");
+    // The Melee page's Swap all button was removed, and with it the setting that hid it
+    if (config?.["Web"]) delete config["Web"]["Hide 'Swap All'"];
     migrateOutput(config);
     return JSON.stringify(config) !== before;
 };

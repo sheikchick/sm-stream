@@ -19,10 +19,13 @@ const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
  * The set being played lives in memory (global.currentSet, global.timecode) and in
  * current-set.json, so restarting the app mid-set keeps its games and VOD start.
  * `setRecording` is the recording the set started in, to spot OBS starting a new one.
+ * `setInProgress` is true from the set's start until it's saved.
  */
 let setRecording = "";
+let setInProgress = false;
 
 const saveCurrentSet = () => writeData(CURRENTSET, {
+    inProgress: setInProgress,
     games: currentSet,
     timecode: global.timecode,
     recording: setRecording
@@ -38,6 +41,7 @@ exports.loadCurrentSet = async () => {
     global.currentSet = saved.games;
     global.timecode = saved.timecode;
     setRecording = saved.recording;
+    setInProgress = saved.inProgress;
     if (saved.games.length && saved.timecode !== "") {
         logging.log(`Carrying on the current set: ${saved.games.length} game(s) already played`);
     }
@@ -67,6 +71,7 @@ exports.checkSetStart = (() => {
         const round = info.round?.toLowerCase();
         if (round.includes(CREWS)) {
             currentSet = []; //clear set
+            setInProgress = false;
             saveCurrentSet();
         } else if (!round.includes(FRIENDLIES) && info.bestOf !== 0) {
             const firstTo = getFirstTo(info.bestOf);
@@ -85,6 +90,7 @@ exports.checkSetStart = (() => {
                 info.team1.score = 0;
                 info.team2.score = 0;
                 currentSet = [];
+                setInProgress = true;
                 saveCurrentSet();
 
                 if (isGameStart || !global.timecode) {
@@ -117,6 +123,7 @@ const checkSetEnd = async (info) => {
             .then(() => {
                 logging.log(`Match data "${info.team1.players[0].name} vs ${info.team2.players[0].name}" written to /${tournamentFolder}/`)
                 global.timecode = ""
+                setInProgress = false
                 saveCurrentSet()
                 //submit data to start.gg
                 if (config["start.gg"]["Auto-submit sets"] === "true") {

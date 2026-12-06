@@ -138,7 +138,6 @@ fs.readdir(layoutsDir, { withFileTypes: true }).then((files) => {
 function guiData(data) {
     return ({
         ...data,
-        hideSwapAll: config["Web"]["Hide 'Swap All'"],
         // Port 0 can't be connected to, so the preview's pages never reach the live OBS
         obsPort: preview ? "0" : config["OBS"]["Websocket"]["Port"],
         obsPassword: config["OBS"]["Websocket"]["Password"],
