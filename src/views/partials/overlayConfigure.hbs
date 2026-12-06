@@ -51,6 +51,7 @@
 		</header>
 		<div class="panel__body">
 
+			<div class="teams">
 			<section id="p1-info-change" class="team-card" aria-label="Lowest port">
 				<header class="team-card__head">
 					<span class="team-card__label">Lowest port</span>
@@ -128,11 +129,11 @@
 			<div id="middle-row" class="swap-bar">
 				<span class="swap-bar__label">Swap sides</span>
 				<button type="button" id="swap-all" class="btn btn--sm btn--ghost" onclick="swapSides(true, true)"
-					title="Swap players and characters between sides">All <i class="fa-solid fa-arrows-up-down"></i></button>
+					title="Swap players and characters between sides">All <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
 				<button type="button" id="swap-info" class="btn btn--sm btn--ghost" onclick="swapSides(true, false)"
-					title="Swap player info between sides">Info <i class="fa-solid fa-arrows-up-down"></i></button>
+					title="Swap player info between sides">Info <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
 				<button type="button" id="swap-chars" class="btn btn--sm btn--ghost" onclick="swapSides(false, true)"
-					title="Swap characters between sides">Chars <i class="fa-solid fa-arrows-up-down"></i></button>
+					title="Swap characters between sides">Chars <i class="fa-solid fa-arrows-up-down when-stacked"></i><i class="fa-solid fa-left-right when-side"></i></button>
 				<button type="button" id="reset-scores" class="btn btn--sm btn--ghost swap-bar__end" onclick="resetScores()"
 					title="Set both scores to 0">Reset scores <i class="fas fa-undo"></i></button>
 			</div>
@@ -210,6 +211,8 @@
 					<button type="button" class="stepper__btn" onclick="changeScore(1,2)" aria-label="Increase score">+</button>
 				</div>
 			</section>
+
+			</div>
 
 			<div id="seat-wrapper" class="seats">
 				<span class="seats__label">Seats<small>left to right at the setup</small></span>
