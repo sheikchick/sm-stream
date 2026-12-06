@@ -258,7 +258,11 @@ function renderRoster(n) {
 function memberRow(n, i, member, reserve) {
 	const $row = $(`<li class="member${reserve ? " member--reserve" : ""}">`)
 		.attr({ "data-crew": n, "data-index": i })
-	if (!reserve) {
+	if (reserve) {
+		$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__remove">
+			<i class="fa-solid fa-xmark"></i></button>`)
+			.attr({ "aria-label": "Remove reserve", title: "Remove reserve" }))
+	} else {
 		$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__play">
 			<i class="fa-solid fa-play"></i></button>`)
 			.attr("aria-label", `Make member ${i + 1} the player playing now`))
@@ -268,10 +272,9 @@ function memberRow(n, i, member, reserve) {
 	$row.append($(`<input type="text" class="member__name" data-field="name" autocomplete="off" spellcheck="false">`)
 		.attr({ placeholder: reserve ? `Reserve ${i + 1}` : `Member ${i + 1}`, "aria-label": "Tag" }))
 	if (reserve) {
-		const $sub = $(`<select class="member__sub" aria-label="Sub in for a crew member">`)
-			.append(new Option("Sub in for…", ""))
-		crews[n].main.forEach((m, j) => $sub.append(new Option(m.name || `Member ${j + 1}`, j)))
-		$row.append($sub)
+		// Fills the crew's first empty place (updateRow shows it only when there is one)
+		$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__up">
+			<i class="fa-solid fa-arrow-turn-up"></i></button>`))
 	} else {
 		$row.append(`<span class="member__pips" aria-hidden="true"></span>`)
 		$row.append(`<span class="member__out">Out</span>`)
@@ -280,12 +283,11 @@ function memberRow(n, i, member, reserve) {
 			<input type="number" min="0" max="99" inputmode="numeric" data-field="stocks" aria-label="Stocks left">
 			<button type="button" class="member__step" data-step="1" aria-label="One stock more">+</button>
 		</div>`)
+		// A member's place stays (the crew size is shared), so they can only step down to the reserves
+		$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__remove">
+			<i class="fa-solid fa-arrow-turn-down"></i></button>`)
+			.attr({ "aria-label": "Move to the reserves", title: "Move to the reserves" }))
 	}
-	// A member's place stays (the crew size is shared), so they can only step down to the reserves
-	const removeLabel = reserve ? "Remove reserve" : "Move to the reserves"
-	$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost member__remove">
-		<i class="fa-solid ${reserve ? "fa-xmark" : "fa-arrow-turn-down"}"></i></button>`)
-		.attr({ "aria-label": removeLabel, title: removeLabel }))
 	updateRow($row, member)
 	return $row
 }
@@ -306,6 +308,9 @@ function updateRow($row, member) {
 	}
 	$icon.attr({ character: member.character, colour: member.colour })
 	if (reserve) {
+		const slot = crews[n].main.findIndex(isBlank)
+		const label = slot < 0 ? "" : `Move up into the crew, as member ${slot + 1}`
+		$row.find(".member__up").prop("disabled", slot < 0).attr({ "aria-label": label || "No empty place in the crew", title: label || null })
 		return
 	}
 	const active = crews[n].active === i
@@ -550,10 +555,6 @@ function rosterListeners() {
 		if (!reserve && crews[n].active === i) {
 			$(`#p${n}-name`).val(member.name)
 		}
-		if (!reserve) {
-			// Keep the reserves' "Sub in for…" lists in step with the names
-			$(`#crew${n}-reserves .member__sub option[value="${i}"]`).text(member.name || `Member ${i + 1}`)
-		}
 	})
 	$lists.on("input change", "input[data-field='stocks']", (e) => {
 		const { n, i, member } = rowOf(e.currentTarget)
@@ -567,12 +568,9 @@ function rosterListeners() {
 		const { n, i, reserve } = rowOf(e.currentTarget)
 		removeMember(n, i, reserve)
 	})
-	$lists.on("change", ".member__sub", (e) => {
+	$lists.on("click", ".member__up", (e) => {
 		const { n, i } = rowOf(e.currentTarget)
-		const target = e.currentTarget.value
-		if (target !== "") {
-			subIn(n, i, Number(target))
-		}
+		moveUp(n, i)
 	})
 }
 
@@ -685,15 +683,17 @@ function removeMember(n, i, reserve) {
 	refresh()
 }
 
-/** Swap reserve r into the crew in place of main member m, who becomes a reserve */
-function subIn(n, r, m) {
+/** Move reserve r into the crew's first empty place; they take that place's stocks */
+function moveUp(n, r) {
 	readEditor(n)
 	const crew = crews[n]
-	const incoming = crew.reserves[r]
-	const outgoing = crew.main[m]
-	incoming.stocks = outgoing.stocks
+	const m = crew.main.findIndex(isBlank)
+	if (m < 0) {
+		return
+	}
+	const [incoming] = crew.reserves.splice(r, 1)
+	incoming.stocks = crew.main[m].stocks
 	crew.main[m] = incoming
-	crew.reserves[r] = outgoing
 	renderRoster(n)
 	fillEditor(n)
 	refresh()
