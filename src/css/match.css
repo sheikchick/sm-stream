@@ -53,8 +53,11 @@
 	grid-area: tabs;
 }
 
+/* Named container so each page can lay its team cards out by the editor
+   column's own width (side by side once both fit) */
 #left-wrapper {
 	grid-area: left;
+	container: editor / inline-size;
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);

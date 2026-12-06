@@ -25,6 +25,58 @@
 .team-colour.green-colour { background-color: var(--team-green); }
 .team-colour.blue-colour { background-color: var(--team-blue); }
 
+/* ---------- Team cards ---------- */
+/* Stacked with the swap bar between them; side by side, like the Crews
+   page, once the editor column has room for both */
+
+.teams {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	align-items: start;
+}
+
+.swap-bar .when-side {
+	display: none;
+}
+
+@container editor (min-width: 760px) {
+	.teams {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-areas:
+			"team1 team2"
+			"swap swap";
+		align-items: stretch;
+	}
+
+	#p1-info-change { grid-area: team1; }
+	#p2-info-change { grid-area: team2; }
+	#middle-row { grid-area: swap; }
+
+	/* Score under the players, so the names keep their width */
+	.team-card {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto 1fr auto;
+		grid-template-areas:
+			"head"
+			"players"
+			"score";
+		align-items: start;
+	}
+
+	.team-card .stepper {
+		justify-self: end;
+	}
+
+	.swap-bar .when-stacked {
+		display: none;
+	}
+
+	.swap-bar .when-side {
+		display: inline-block;
+	}
+}
+
 /* ---------- Match ---------- */
 
 .toggle-doubles {
