@@ -13,7 +13,7 @@ async function main() {
         switch (process.argv[2]) {
             case "vodred":
                 console.log("Creating VODs:")
-                sets = JSON.parse(fs.readFileSync(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"), 'utf8'));
+                sets = readSets(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"));
                 sets.forEach((set) => {
                     recordLive.createVod(set, process.argv[3].replaceAll("_", " "))
                 })
@@ -31,7 +31,7 @@ async function main() {
                 break;
             case "timestamps":
                 console.log("Creating YouTube timestamps:")
-                sets = JSON.parse(fs.readFileSync(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"), 'utf8'));
+                sets = readSets(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"));
                 createTimestamps(process.argv[3])
                 break;
             default:
@@ -46,9 +46,14 @@ async function main() {
 
 main()
 
+// tournament-sets.json is either a bare array of sets (older files) or { tournamentName, sets }
+function readSets(file) {
+    const json = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(json) ? json : (json.sets ?? []);
+}
+
 function createVods(vodDir, tournamentName) {
-    file = fs.readFileSync(vodDir)
-    jsonInput = JSON.parse(file);
+    jsonInput = readSets(vodDir);
 
     vodDirSplit = vodDir.split("\\")
     tournament = tournamentName.replaceAll("_", " ")
@@ -70,7 +75,7 @@ function createVods(vodDir, tournamentName) {
 }
 
 function createTimestamps() {
-    sets = JSON.parse(fs.readFileSync(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"), 'utf8'));
+    sets = readSets(path.join(process.cwd(), "../data/json/tournaments", process.argv[3], "tournament-sets.json"));
 
     tournament = process.argv[3].replaceAll("_", " ")
     dir = path.join(process.cwd(), "../data/json/tournaments", process.argv[3])
@@ -115,8 +120,7 @@ function mostPlayedCharacter(games, player) {
  */
 async function createThumbnails(vodDir, url, capture) {
     vodDir = path.win32.normalize(vodDir)
-    file = fs.readFileSync(vodDir)
-    jsonInput = JSON.parse(file);
+    jsonInput = readSets(vodDir);
 
     let vodDirSplit = vodDir.split("\\")
     dir = vodDirSplit.slice(0, -1).join("\\");

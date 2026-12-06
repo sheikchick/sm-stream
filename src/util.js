@@ -26,3 +26,14 @@ exports.msToHHmmss = (ms) => {
 exports.replaceIllegal = (string) => {
     return string.replace(/[/\\?%*:|"<>]/g, '');
 }
+
+/**
+ * Whether a saved set (tournament-sets.json) was doubles. The games decide: each game records a
+ * second character per team only when the replay had 4 players. A set's own isDoubles flag is only
+ * the overlay's toggle at set end (gameStart sets it from each game), so it's used only for a set
+ * with no games.
+ */
+exports.isDoublesSet = (set) => Array.isArray(set?.games) && set.games.length
+    ? set.games.some((game) => [game?.team1, game?.team2]
+        .some((team) => Array.isArray(team) && team.filter((player) => player?.character).length > 1))
+    : !!set?.isDoubles;

@@ -4,7 +4,7 @@ const ffmpeg = require("fluent-ffmpeg")
 
 const logging = require("./logging.js");
 
-const { msToHHmmss: msToHHmmss, replaceIllegal } = require("./util.js")
+const { msToHHmmss: msToHHmmss, replaceIllegal, isDoublesSet } = require("./util.js")
 
 const FILENOTFOUND = "FILE NOT FOUND";
 
@@ -28,15 +28,25 @@ const createFfmpeg = () => {
     return ffmpegInstance
 }
 
+/** Folder VODs and clips are saved in: 'Output path' in the config, or vods/ next to the app */
+exports.outputDirectory = () => config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods");
+
+/** A set's VOD file name: "A vs B – Tournament – Round.mp4" (A & B in doubles; every Pools round is "Pools") */
+exports.vodFileName = (set, tournamentName) => {
+    const doubles = isDoublesSet(set);
+    const team = (t) => replaceIllegal(doubles
+        ? `${t?.names?.[0] ?? ""} & ${t?.names?.[1] ?? ""}`
+        : `${t?.names?.[0] ?? ""}`).trim();
+    const round = String(set?.round ?? "");
+    return `${team(set?.team1)} vs ${team(set?.team2)} – ${replaceIllegal(String(tournamentName ?? "")).trim()} – ${round.startsWith("Pools") ? "Pools" : replaceIllegal(round).trim()}.mp4`;
+};
+
 /** Append the set's ffmpeg command to the tournament's _vods.bat, and cut the VOD if 'Auto-output VODs' is on */
 exports.createVod = (data, tournamentName) => {
     try {
-        const outputPath = config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods")
         const tournamentFolder = tournamentName ? tournamentName.replace(/[^a-z0-9]/gi, "-") : 'default'
-        const tournamentDir = path.join(outputPath, tournamentFolder)
-        const p1Name = `${data.team1.names[0]}${data.isDoubles || false ? ` & ${data.team1.names[1]}` : ""}`
-        const p2Name = `${data.team2.names[0]}${data.isDoubles || false ? ` & ${data.team2.names[1]}` : ""}`
-        const setName = `${replaceIllegal(p1Name).trim()} vs ${replaceIllegal(p2Name).trim()} – ${replaceIllegal(tournamentName).trim()} – ${data.round.startsWith("Pools") ? "Pools" : replaceIllegal(data.round).trim()}.mp4`
+        const tournamentDir = path.join(this.outputDirectory(), tournamentFolder)
+        const setName = this.vodFileName(data, tournamentName)
         const startTimestamp = msToHHmmss(data.timecodes[0])
         const endTimestamp = msToHHmmss(data.timecodes[1])
         const command = `ffmpeg -ss ${startTimestamp} -to ${endTimestamp} -i "${data.vod}" -c copy -avoid_negative_ts make_zero "${setName}"\n`; //put -ss before -i to speed up ffmpeg
@@ -46,23 +56,29 @@ exports.createVod = (data, tournamentName) => {
             //ensure bat is processed using utf8, repeated codes don't matter
             .then(() => fs.appendFile(batFile, "chcp 65001\n", "utf8"))
             .then(() => fs.appendFile(batFile, command, "utf8"))
-            .then(() => saveVodFile(data.vod, startTimestamp, msToHHmmss(data.timecodes[1] - data.timecodes[0]), path.join(tournamentDir, setName)))
+            .then(() => {
+                if (config["OBS"]["Output"]["Auto-output VODs"] !== "true") {
+                    logging.debugLog(`Auto-output VODs disabled, not saving VOD`);
+                    return;
+                }
+                return this.cutVod(data.vod, data.timecodes[0], data.timecodes[1], path.join(tournamentDir, setName));
+            })
             .catch((e) => logging.error(`Cannot create VOD - ${e?.message ?? e}`))
     } catch (e) {
         logging.error("Cannot create VOD - " + e)
     }
 }
 
-const saveVodFile = (vod, startTimestamp, videoLength, outputPath) => new Promise((resolve, reject) => {
-    if (config["OBS"]["Output"]["Auto-output VODs"] !== "true") {
-        logging.debugLog(`Auto-output VODs disabled, not saving VOD`);
-        return resolve();
-    }
+/**
+ * Cut [startMs, endMs] out of a recording into outputPath (stream copy, no re-encode). Overwrites
+ * an existing file. Resolves when ffmpeg finishes; rejects with ffmpeg's error.
+ */
+exports.cutVod = (vod, startMs, endMs, outputPath) => new Promise((resolve, reject) => {
     var command = createFfmpeg();
     command
         .input(vod)
-        .setStartTime(startTimestamp)
-        .setDuration(videoLength)
+        .setStartTime(startMs / 1000)
+        .setDuration((endMs - startMs) / 1000)
         .outputOptions(
             [
                 '-c copy',
@@ -94,9 +110,8 @@ const saveVodFile = (vod, startTimestamp, videoLength, outputPath) => new Promis
 exports.saveClip = async (folderName, timecode, tournamentName, { optional = false } = {}) => {
     await rejectIfObsNotRecording();
 
-    const outputPath = config?.["OBS"]?.["Output"]?.["Output path"] || path.join(process.cwd(), "vods")
     const tournamentFolder = tournamentName ? tournamentName.replace(/[^a-z0-9]/gi, "-") : 'default'
-    const tournamentDir = path.join(outputPath, tournamentFolder)
+    const tournamentDir = path.join(this.outputDirectory(), tournamentFolder)
     const clipDir = path.join(tournamentDir, "clips", folderName)
 
     const response = await global.obs.call('GetRecordDirectory');

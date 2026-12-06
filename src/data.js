@@ -1,6 +1,6 @@
 const path = require("path");
 const os = require('os');
-const { readFile, writeFile, rename, unlink } = require("fs/promises");
+const { readFile, writeFile, rename, unlink, stat, mkdir } = require("fs/promises");
 const logging = require("./logging");
 
 exports.MELEE = 'melee.json';
@@ -103,30 +103,108 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
         .then((json) => normalise(file, json))
     : {};
 
-/**
- * Replace one set in a tournament's tournament-sets.json
- * @param {*} data                      the set, in the shape slpprocess checkSetEnd writes
- * @param {number} index                position of the set in the file
- * @param {string} tournamentName       tournament name; made folder-safe the same way checkSetEnd does
- * @returns {Promise}                   rejects if the file is missing/unreadable, the index is out of range, or the write fails
- */
-exports.updateTournament = async (data, index, tournamentName) => {
-    const tournamentFolder = tournamentName ? String(tournamentName).replace(/[^a-z0-9]/gi, "-") : "default";
-    const jsonFile = path.join(this.DIRECTORY, "tournaments", tournamentFolder, this.TOURNAMENTSETS);
+/* ---------- Tournament set logs: data/json/tournaments/<folder>/tournament-sets.json ---------- */
 
-    let sets;
-    try {
-        sets = JSON.parse(await readFile(jsonFile, FORMAT));
-    } catch (e) {
-        throw new Error(`Could not read ${jsonFile} - ${e.message}`);
+exports.TOURNAMENTS_DIRECTORY = path.join(this.DIRECTORY, "tournaments");
+// Older names of tournament-sets.json. Same sets, read only when the folder has no tournament-sets.json
+exports.LEGACY_TOURNAMENTSETS = ["set-data.json", "set_data.json"];
+
+/** The folder a tournament's sets are saved in, from its name (as checkSetEnd has always made it) */
+exports.tournamentFolder = (tournamentName) => tournamentName
+    ? String(tournamentName).replace(/[^a-z0-9]/gi, "-")
+    : "default";
+
+/** Folder names the server accepts from a request (no path tricks) */
+exports.isValidTournamentFolder = (folder) => typeof folder === "string" && /^[A-Za-z0-9_-]+$/.test(folder);
+
+/** Name for a tournament whose file doesn't store one: the folder with - and _ as spaces */
+exports.folderToTournamentName = (folder) => String(folder).replace(/[-_]+/g, " ").trim();
+
+/**
+ * Normalise a tournament's set log to { tournamentName, sets, named }. Old files are a bare array of
+ * sets; new ones are { tournamentName, sets }. `named` says whether the file stored a name (it isn't written).
+ */
+exports.fixTournamentSets = (json, folder) => {
+    const sets = Array.isArray(json) ? json : Array.isArray(json?.sets) ? json.sets : [];
+    const stored = !Array.isArray(json) && typeof json?.tournamentName === "string" ? json.tournamentName.trim() : "";
+    return {
+        tournamentName: stored || this.folderToTournamentName(folder),
+        sets,
+        named: !!stored,
+    };
+};
+
+const notFound = (message) => Object.assign(new Error(message), { status: 404 });
+
+/** The file holding a folder's sets (tournament-sets.json first, then the legacy names), or null */
+exports.findTournamentSetsFile = async (folder) => {
+    for (const name of [this.TOURNAMENTSETS, ...this.LEGACY_TOURNAMENTSETS]) {
+        try {
+            if ((await stat(path.join(this.TOURNAMENTS_DIRECTORY, folder, name))).isFile()) {
+                return name;
+            }
+        } catch { /* not there, try the next name */ }
     }
-    const i = Number(index);
-    if (!Number.isInteger(i) || i < 0 || i >= sets.length) {
-        throw new Error(`Set index ${index} is out of range for ${jsonFile} (${sets.length} sets)`);
+    return null;
+};
+
+/**
+ * Read a tournament's sets, normalised by fixTournamentSets, plus `file`: the file they came from
+ * (null if the folder has none yet). Rejects for a bad or missing folder (status 404) or invalid JSON.
+ */
+exports.readTournamentSets = async (folder) => {
+    if (!this.isValidTournamentFolder(folder)) {
+        throw notFound(`Invalid tournament folder '${folder}'`);
     }
-    sets[i] = data;
-    await writeFile(jsonFile, JSON.stringify(sets), FORMAT);
-    logging.log(`Modified match data "${data?.team1?.names?.[0]} vs ${data?.team2?.names?.[0]}" in /${tournamentFolder}/`);
+    const dir = path.join(this.TOURNAMENTS_DIRECTORY, folder);
+    if (!(await stat(dir).then((s) => s.isDirectory(), () => false))) {
+        throw notFound(`No tournament folder '${folder}'`);
+    }
+    const file = await this.findTournamentSetsFile(folder);
+    if (!file) {
+        return { file: null, ...this.fixTournamentSets(null, folder) };
+    }
+    const text = await readFile(path.join(dir, file), FORMAT);
+    let json = null;
+    if (text.trim()) {
+        try {
+            json = JSON.parse(text);
+        } catch (e) {
+            throw new Error(`${folder}/${file} is not valid JSON - ${e.message}`);
+        }
+    }
+    return { file, ...this.fixTournamentSets(json, folder) };
+};
+
+/**
+ * Read a tournament's sets, change them and write them back as tournament-sets.json in the
+ * { tournamentName, sets } format, with no other write to that folder in between. A folder with
+ * only a legacy file gets a new tournament-sets.json; the legacy file is left as it was.
+ * @param {string} folder           folder under data/json/tournaments/
+ * @param {function} change         receives { tournamentName, sets, named, file } and returns it
+ *                                  (may modify it in place); returning undefined writes nothing
+ * @param {object} [options]
+ * @param {boolean} [options.create] create the folder if it doesn't exist (a new tournament)
+ * @returns {Promise}               resolves to the data as written (or as read, if unchanged)
+ */
+exports.updateTournamentSets = (folder, change, { create = false } = {}) => {
+    if (!this.isValidTournamentFolder(folder)) {
+        return Promise.reject(notFound(`Invalid tournament folder '${folder}'`));
+    }
+    const dir = path.join(this.TOURNAMENTS_DIRECTORY, folder);
+    const target = path.join(dir, this.TOURNAMENTSETS);
+    return enqueue(target, async () => {
+        if (create) {
+            await mkdir(dir, { recursive: true });
+        }
+        const current = await this.readTournamentSets(folder);
+        const next = await change(current);
+        if (next === undefined) {
+            return current;
+        }
+        await writeFileAtomic(target, JSON.stringify({ tournamentName: next.tournamentName, sets: next.sets }));
+        return { ...next, file: this.TOURNAMENTSETS, named: true };
+    });
 };
 
 /**

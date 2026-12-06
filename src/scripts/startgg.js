@@ -725,54 +725,6 @@ async function loadInitialStartGG(info) {
 
 /* MISC */
 
-function getCountryInformation() {
-	let tournamentSlug = $("#country-tournament").val()
-	startggQuery(`
-				query tournamentCountry($name:String!){
-					tournament(slug: $name){
-						participants(
-							query:{
-								page: 1,
-								perPage: 500
-							}
-						){
-							nodes {
-								gamerTag
-								contactInfo{
-									country
-								}
-								user {
-									location {
-										country
-									}
-								}
-							}
-						}
-					}
-				}
-			`, {
-				name: tournamentSlug
-			})
-		.then((result) => {
-			console.log(result)
-			let countries = new Map()
-			for (let participant of result.data.tournament.participants.nodes) {
-				country = participant?.contactInfo?.country || participant?.user?.location?.country || "";
-				if (!country) {
-					console.log(participant)
-				}
-				value = countries.has(country) ? countries.get(country) + 1 : 1;
-				countries.set(country, value)
-			}
-			var countriesSorted = new Map([...countries.entries()].sort((a, b) => b[1] - a[1]));
-			console.log(countriesSorted)
-			$("#country-info").text("")
-			for (let [country, amount] of countriesSorted) {
-				$("#country-info").append(`${amount} - ${country}<br>`)
-			}
-		});
-}
-
 // Shows the tournament's profile image, or hides the image when it has none
 function setTournamentImage(url) {
 	$("#tournament-image").attr("src", url || "").prop("hidden", !url)

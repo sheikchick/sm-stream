@@ -1,0 +1,430 @@
+/*
+	Set History page (/set-history). Builds on base.css (controls, panels),
+	the same as the Melee, Database and Config pages.
+
+	Tournament picker on top, then the sets on the left and the recordings
+	they use on the right (above the sets on narrow screens).
+*/
+
+/* ---------- Layout ---------- */
+
+.tournament-panel {
+	margin-bottom: var(--space-3);
+}
+
+#main {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	align-items: start;
+	padding-bottom: var(--space-4);
+}
+
+/* Recordings first on narrow screens: fixing them comes before the sets */
+.recordings-panel {
+	order: -1;
+}
+
+@container page (min-width: 900px) {
+	#main {
+		grid-template-columns: minmax(0, 1fr) 340px;
+	}
+
+	.recordings-panel {
+		order: 0;
+		position: sticky;
+		top: var(--space-4);
+		max-height: calc(100vh - 2 * var(--space-4));
+		overflow-y: auto;
+	}
+}
+
+.panel__meta {
+	color: var(--subtle);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A field with its own Save button */
+.inline-save {
+	display: flex;
+	gap: var(--space-2);
+}
+
+.inline-save .btn {
+	flex: none;
+	align-self: center;
+}
+
+/* Status text under a section (data-state set by setStatus) */
+.status {
+	margin: 0;
+	color: var(--muted);
+	font-size: var(--fs-sm);
+	overflow-wrap: anywhere;
+}
+
+.status:empty {
+	display: none;
+}
+
+.status[data-state="ok"] {
+	color: var(--ok);
+}
+
+.status[data-state="warn"] {
+	color: var(--warn);
+}
+
+.status[data-state="err"] {
+	color: var(--err);
+}
+
+/* Found / Missing next to a recording */
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	font-size: var(--fs-xs);
+	font-weight: 600;
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+.badge--ok {
+	color: var(--ok);
+}
+
+.badge--err {
+	color: var(--err);
+}
+
+/* ---------- Tournament ---------- */
+
+.tournament__fields {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: end;
+	gap: var(--space-3);
+}
+
+.tournament__pick {
+	flex: 1 1 18rem;
+	max-width: 26rem;
+}
+
+.tournament__name {
+	flex: 1 1 18rem;
+	max-width: 26rem;
+}
+
+.tournament__output {
+	display: flex;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+
+/* ---------- Recordings ---------- */
+
+.recordings__help,
+.recordings__empty {
+	margin: 0;
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+.recording-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.recording {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding: var(--space-2);
+	border-radius: var(--radius);
+	background-color: var(--surface-2);
+}
+
+.recording__head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	font-size: var(--fs-sm);
+}
+
+.recording__name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.recording__count {
+	flex: none;
+	color: var(--subtle);
+	font-variant-numeric: tabular-nums;
+}
+
+.recording input[type="text"],
+.relink-folder input[type="text"] {
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
+	font-size: var(--fs-sm);
+}
+
+.relink-folder {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	padding-top: var(--space-2);
+	border-top: 1px solid var(--border);
+}
+
+/* ---------- Sets ---------- */
+
+.sets-panel__head {
+	flex-wrap: wrap;
+}
+
+.sets-panel__head .search {
+	width: 16rem;
+	min-height: var(--control-sm);
+	margin-left: auto;
+	font-size: var(--fs-sm);
+}
+
+.set-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-2);
+}
+
+.set-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3);
+	border-left: 3px solid transparent;
+	border-radius: var(--radius);
+	background-color: var(--surface-2);
+	transition: border-color var(--ease);
+}
+
+.set-card.is-edited {
+	border-left-color: var(--accent);
+}
+
+.set__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-1) var(--space-3);
+}
+
+.set__round {
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+
+.set__teams {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-2);
+	min-width: 0;
+	font-size: var(--fs-md);
+}
+
+.set__team {
+	color: var(--muted);
+	font-weight: 500;
+}
+
+.set__team.is-winner {
+	color: var(--text);
+	font-weight: 700;
+}
+
+.set__score {
+	color: var(--subtle);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.set__kind {
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+}
+
+/* Games: number, stage, then each team's stock icons with stocks left */
+.games {
+	display: grid;
+	/* The last column takes the rest, so each game's 4 cells stay on one row */
+	grid-template-columns: auto minmax(7rem, max-content) auto 1fr;
+	justify-items: start;
+	gap: 2px var(--space-3);
+	align-items: center;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--fs-sm);
+}
+
+.games:empty {
+	display: none;
+}
+
+.game {
+	display: contents;
+}
+
+.game__number {
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.game__stage {
+	color: var(--muted);
+}
+
+.game__team {
+	display: flex;
+	gap: var(--space-2);
+	padding: 1px var(--space-2);
+	border-radius: var(--radius-sm);
+}
+
+/* The side that won the game */
+.game__team.is-winner {
+	background-color: var(--surface-3);
+}
+
+.stock {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	font-variant-numeric: tabular-nums;
+	font-weight: 600;
+}
+
+.stock img {
+	width: 18px;
+	height: 18px;
+	image-rendering: pixelated;
+	object-fit: contain;
+}
+
+/* No stocks left */
+.stock.is-out {
+	color: var(--subtle);
+	font-weight: 400;
+}
+
+.stock.is-out img {
+	opacity: 0.4;
+}
+
+/* Timecodes and recording */
+.set__edit {
+	display: grid;
+	min-width: 0;
+	grid-template-columns: 6.5rem 6.5rem auto minmax(10rem, 1fr);
+	gap: var(--space-2);
+	align-items: end;
+}
+
+.set__edit input[type="text"] {
+	min-height: var(--control-sm);
+	padding: 0 var(--space-2);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.set__edit input.is-invalid {
+	box-shadow: inset 0 -3px 0 var(--err);
+}
+
+.set__length {
+	display: flex;
+	align-items: center;
+	min-height: var(--control-sm);
+	color: var(--subtle);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.set__length:not(:empty)::before {
+	content: "Length ";
+	white-space: pre;
+}
+
+.set__vod .field__label {
+	display: flex;
+	gap: var(--space-2);
+}
+
+/* Right-aligned, also when long names push them onto their own line */
+.set__actions {
+	display: flex;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+
+.set__delete:not([data-state]):hover {
+	color: var(--err);
+}
+
+.sets__empty {
+	margin: 0;
+	padding: var(--space-5) var(--space-3);
+	color: var(--muted);
+	text-align: center;
+}
+
+/* ---------- Narrow screens ---------- */
+
+@container page (max-width: 640px) {
+	.sets-panel__head .search {
+		width: 100%;
+		margin-left: 0;
+	}
+
+	.tournament__pick,
+	.tournament__name {
+		max-width: none;
+	}
+
+	.tournament__output {
+		margin-left: 0;
+	}
+
+	.set__edit {
+		grid-template-columns: 1fr 1fr auto;
+	}
+
+	.set__vod {
+		grid-column: 1 / -1;
+	}
+
+	.games {
+		grid-template-columns: auto 1fr auto auto;
+	}
+
+	.game__stage {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
