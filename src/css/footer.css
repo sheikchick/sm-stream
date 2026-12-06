@@ -103,14 +103,3 @@ body:has(> .app-nav) {
 		display: none;
 	}
 }
-
-/*
-	Legacy: the Database, Tools and Config pages were built on this
-	global helper. Keep it until those pages are redesigned.
-*/
-.row {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: 10px;
-}
