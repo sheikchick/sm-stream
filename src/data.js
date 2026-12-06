@@ -280,13 +280,18 @@ const stockCount = (value, fallback) => {
 };
 
 /**
- * Normalise crews.json. Each crew's players list holds its main members (CREW_MIN to CREW_MAX of them)
- * followed by its reserves. A main member with 0 stocks is eliminated. `score` is always recomputed as
+ * Normalise crews.json. Each crew's players list holds its main members (CREW_MIN to CREW_MAX of them,
+ * the same number in both crews) followed by its reserves. A main member with 0 stocks is eliminated. `score` is always recomputed as
  * the crew's stocks left, and `active` always points at a main member.
  * New member fields go in crewMember(), new top-level fields below.
  */
 exports.fixCrewsJSON = (info) => {
     const stocksPerPlayer = Math.max(stockCount(info?.stocksPerPlayer, CREW_STOCKS), 1);
+    const mainCount = (crew) => Array.isArray(crew?.players)
+        ? Math.min(crew.players.filter((p) => p && typeof p === "object" && p.reserve !== true).length, this.CREW_MAX)
+        : 0;
+    // The larger crew sets the size; the other one gets blank members
+    const size = Math.max(mainCount(info?.team1), mainCount(info?.team2));
     const fixCrew = (crew, number) => {
         const port = number;
         const members = (Array.isArray(crew?.players) ? crew.players : [])
@@ -305,8 +310,8 @@ exports.fixCrewsJSON = (info) => {
         const reserves = members.filter((p) => p.reserve);
         // Over the maximum: the extra members become reserves, so nobody is lost
         reserves.unshift(...main.splice(this.CREW_MAX).map((p) => ({ ...p, reserve: true })));
-        // A new or reset file starts as a 5v5
-        const minimum = Array.isArray(crew?.players) ? this.CREW_MIN : 5;
+        // A new or reset file starts as a 5v5, and both crews always play with the same size
+        const minimum = Math.max(Array.isArray(crew?.players) ? this.CREW_MIN : 5, size);
         while (main.length < minimum) {
             main.push(crewMember(port, stocksPerPlayer));
         }

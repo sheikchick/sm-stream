@@ -45,6 +45,16 @@
 	<section class="panel" aria-labelledby="crews-title">
 		<header class="panel__head">
 			<h2 class="panel__title" id="crews-title"><i class="fa-solid fa-people-group"></i>Crews</h2>
+			<div class="crew-size" title="Both crews always play with the same number of members">
+				<span class="crew-size__label">Crew size</span>
+				<div class="crew-size__stepper" role="group" aria-label="Crew size, for both crews">
+					<button type="button" id="crew-size-down" class="crew-size__step" onclick="changeCrewSize(-1)"
+						aria-label="One member fewer in both crews">−</button>
+					<span id="crew-size" class="crew-size__value" aria-live="polite"></span>
+					<button type="button" id="crew-size-up" class="crew-size__step" onclick="changeCrewSize(1)"
+						aria-label="One member more in both crews">+</button>
+				</div>
+			</div>
 		</header>
 		<div class="panel__body">
 			<div class="crews">
@@ -96,12 +106,8 @@
 				<div class="roster">
 					<div class="roster__head">
 						<span class="roster__title">Crew</span>
-						<span id="crew1-count" class="roster__count"></span>
 					</div>
 					<ol id="crew1-members" class="roster__list" aria-label="Crew 1 members"></ol>
-					<button type="button" id="crew1-add" class="btn btn--sm btn--ghost roster__add roster__add--member"
-						onclick="addMember(1, false)" title="Add a member to both crews">
-						<i class="fa-solid fa-user-plus"></i>Add member</button>
 				</div>
 
 				<div class="roster roster--reserves">
@@ -110,7 +116,7 @@
 						<span class="roster__hint">sub in for a crew member</span>
 					</div>
 					<ol id="crew1-reserves" class="roster__list" aria-label="Crew 1 reserves"></ol>
-					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addMember(1, true)">
+					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addReserve(1)">
 						<i class="fa-solid fa-user-plus"></i>Add reserve</button>
 				</div>
 			</section>
@@ -163,12 +169,8 @@
 				<div class="roster">
 					<div class="roster__head">
 						<span class="roster__title">Crew</span>
-						<span id="crew2-count" class="roster__count"></span>
 					</div>
 					<ol id="crew2-members" class="roster__list" aria-label="Crew 2 members"></ol>
-					<button type="button" id="crew2-add" class="btn btn--sm btn--ghost roster__add roster__add--member"
-						onclick="addMember(2, false)" title="Add a member to both crews">
-						<i class="fa-solid fa-user-plus"></i>Add member</button>
 				</div>
 
 				<div class="roster roster--reserves">
@@ -177,7 +179,7 @@
 						<span class="roster__hint">sub in for a crew member</span>
 					</div>
 					<ol id="crew2-reserves" class="roster__list" aria-label="Crew 2 reserves"></ol>
-					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addMember(2, true)">
+					<button type="button" class="btn btn--sm btn--ghost roster__add" onclick="addReserve(2)">
 						<i class="fa-solid fa-user-plus"></i>Add reserve</button>
 				</div>
 			</section>
