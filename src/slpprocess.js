@@ -15,6 +15,12 @@ const { delayPromiseStart } = require("./util.js")
 
 const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
 
+// Marks a Grand Final player as coming from losers: "Name" or "Name (L)" -> "Name (L)"
+const markLoser = (name) => name.replace(/\s*(?:\(L\))?$/, " (L)");
+
+// "Grand Final(s)", but not its reset
+const isGrandFinal = (round = "") => /grand final/i.test(round) && !/reset/i.test(round);
+
 /**
  * The set being played lives in memory (global.currentSet, global.timecode) and in
  * current-set.json, so restarting the app mid-set keeps its games and VOD start.
@@ -64,8 +70,6 @@ exports.checkSetStart = (() => {
     const FRIENDLIES = 'friendlies';
     const CREWS = 'crews';
     const gf = "grand final";
-    const l = " (L)";
-    const lRegex = /\s*(?:\(L\))?$/;
 
     return (info, isGameStart) => {
         const round = info.round?.toLowerCase();
@@ -83,8 +87,8 @@ exports.checkSetStart = (() => {
                 logging.log('New set detected');
                 if (round.includes(gf) && totalScore) {
                     logging.log('Grand Final reset detected. Both players now in losers')
-                    info.team1.players[0].name = info.team1.players[0].name.replace(lRegex, l);
-                    info.team2.players[0].name = info.team2.players[0].name.replace(lRegex, l);
+                    info.team1.players[0].name = markLoser(info.team1.players[0].name);
+                    info.team2.players[0].name = markLoser(info.team2.players[0].name);
                 }
 
                 info.team1.score = 0;
@@ -104,6 +108,48 @@ exports.checkSetStart = (() => {
         }
     };
 })();
+
+/**
+ * A reported Grand Final that the losers-side player won goes to a reset: load the reset's
+ * start.gg set into melee.json (set, entrants, round, both players " (L)"), so it is reported
+ * when it ends. The scores are left for checkSetStart to reset when its first game starts.
+ * @param {object} data           the Grand Final as checkSetEnd saved it
+ * @param {object[]} reportedSets the sets start.gg returned for the report
+ */
+const loadGrandFinalReset = async (data, reportedSets) => {
+    const reset = await startgg.findGrandFinalReset(data, reportedSets);
+    if (!reset) {
+        logging.log("No Grand Final Reset on start.gg: the set is over");
+        return;
+    }
+    const [slot1, slot2] = reset.slots;
+    let loaded = false;
+    await updateData(MELEE, (info) => {
+        // Someone loaded another set in the meantime: leave it
+        if (String(info.startgg.setId) !== String(data.setId)) {
+            return undefined;
+        }
+        loaded = true;
+        info.startgg = {
+            ...info.startgg,
+            entrant1: { ...info.startgg.entrant1, id: String(slot1.entrant.id), name: slot1.entrant.name },
+            entrant2: { ...info.startgg.entrant2, id: String(slot2.entrant.id), name: slot2.entrant.name },
+            round: reset.fullRoundText,
+            setId: String(reset.id),
+            // The reset's slots can be the other way round from the Grand Final's
+            startggSwapped: String(slot1.entrant.id) === String(data.team2.entrantId)
+        };
+        info.round = reset.fullRoundText;
+        info.team1.players[0].name = markLoser(info.team1.players[0].name);
+        info.team2.players[0].name = markLoser(info.team2.players[0].name);
+        return info;
+    });
+    if (loaded) {
+        logging.log(`Loaded the ${reset.fullRoundText} from start.gg (set ${reset.id})`);
+    } else {
+        logging.log(`Found the ${reset.fullRoundText} on start.gg (set ${reset.id}), but another set has been loaded since, so it was left alone`);
+    }
+};
 
 /**
  * Used to ascertain whether or not a set has ended.
@@ -128,6 +174,12 @@ const checkSetEnd = async (info) => {
                 //submit data to start.gg
                 if (config["start.gg"]["Auto-submit sets"] === "true") {
                     startgg.submitStartggSet(data, info.startgg.startggSwapped)
+                        .then((reportedSets) => {
+                            if (reportedSets && isGrandFinal(info.round)) {
+                                return loadGrandFinalReset(data, reportedSets)
+                            }
+                        })
+                        .catch((e) => logging.error(`Failed to load the Grand Final Reset - ${e?.message ?? e}`))
                 }
                 //write to match-result for data purposes
                 writeData(MATCHRESULT, data)

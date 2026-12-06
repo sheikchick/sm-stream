@@ -26,6 +26,11 @@ let pausedUntil = 0;
 // waited out a pause would all be sent together when it ends without this
 let lastSent = 0;
 
+// " (L)" after a Grand Final player's name marks the one who came from losers
+const LOSER_REGEX = /\(L\)\s*$/;
+// What the app reads of a set start.gg returns after a report
+const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id name } }";
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class StartggError extends Error {
@@ -140,32 +145,95 @@ exports.startggFetch = async (body, { priority = 5, mutation = false } = {}) => 
     }
 };
 
+/**
+ * Report a finished set to start.gg.
+ * @returns {Promise<object[]|null>}  the sets start.gg says the report changed (the set itself,
+ *                                    and e.g. a Grand Final Reset it filled in), or null if it wasn't reported
+ */
 exports.submitStartggSet = async (data, startggSwapped) => {
     const setData = constructGQLSet(data, startggSwapped)
     let winnerId = data.winner === 1 ? data.team1.entrantId : data.team2.entrantId;
     if (winnerId === "") {
         logging.log(`No start.gg player info provided, not submitting - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-        return
+        return null
     }
     if (data.setId === "") {
         logging.log(`No start.gg set info provided, not submitting - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-        return
+        return null
     }
     logging.log(`Attempting to submit set to start.gg`)
-    GQLSubmit("reportBracketSet", data.setId, winnerId, setData)
-        .then(() => {
-            logging.log(`Submitted set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-        }).catch((e) => {
-            logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round} - ${e?.message ?? e}`)
-            //due to issues with updating a set that has already been reported, likely not ever needed anyway
-            /*
-            GQLSubmit("updateBracketSet", data.setId, winnerId, setData)
-                .then(() => {
-                    logging.log(`Updated set on start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-                }).catch((e) => {
-                    logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-                })*/
-        })
+    try {
+        const result = await GQLSubmit("reportBracketSet", data.setId, winnerId, setData)
+        logging.log(`Submitted set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
+        return result.data?.reportBracketSet ?? []
+    } catch (e) {
+        logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round} - ${e?.message ?? e}`)
+        return null
+    }
+}
+
+// Waits before each start.gg lookup of a Grand Final Reset the report's response didn't include
+const RESET_LOOKUP_DELAYS = [0, 2000, 5000, 10000];
+
+/**
+ * After a Grand Final is reported, find its reset: the other set in the Grand Final's round and
+ * phase group that now has both its entrants (start.gg fills it in only when the losers-side
+ * entrant wins). The report's own response normally includes it already. Otherwise, if the
+ * winner is marked " (L)" or the response didn't include the Grand Final, start.gg is asked,
+ * a few times in case the reset isn't listed straight after the report.
+ * @param {object} data           the saved set (checkSetEnd): setId, winner, team1/team2 entrantId and names
+ * @param {object[]} reportedSets the sets submitStartggSet resolved with
+ * @returns {Promise<object|null>} the reset ({ id, fullRoundText, slots: [{ entrant: { id, name } }] }), or null
+ */
+exports.findGrandFinalReset = async (data, reportedSets) => {
+    const entrants = [String(data.team1.entrantId), String(data.team2.entrantId)];
+    const isReset = (round) => (set) => String(set.id) !== String(data.setId)
+        && set.round === round
+        && set.state !== 3
+        && entrants.every((id) => set.slots?.some((slot) => String(slot.entrant?.id) === id));
+
+    const grandFinal = reportedSets.find((set) => String(set.id) === String(data.setId));
+    const fromReport = grandFinal && reportedSets.find(isReset(grandFinal.round));
+    if (fromReport) {
+        return fromReport;
+    }
+    const winnerName = (data.winner === 1 ? data.team1 : data.team2).names[0] || "";
+    if (grandFinal && !LOSER_REGEX.test(winnerName)) {
+        return null; // the winners-side player won: no reset
+    }
+
+    for (const wait of RESET_LOOKUP_DELAYS) {
+        await sleep(wait);
+        try {
+            const result = await exports.startggFetch({
+                query: `
+                    query GrandFinalReset($setId: ID!, $entrantIds: [ID]) {
+                        set(id: $setId) {
+                            round
+                            phaseGroup {
+                                sets(page: 1, perPage: 20, filters: { entrantIds: $entrantIds }) {
+                                    nodes { ${REPORTED_SET_FIELDS} }
+                                }
+                            }
+                        }
+                    }
+                `,
+                variables: { setId: data.setId, entrantIds: entrants },
+            }, { priority: 1 });
+            if (result?.errors) {
+                throw new Error(JSON.stringify(result.errors));
+            }
+            const set = result?.data?.set;
+            const reset = set?.phaseGroup?.sets?.nodes?.find(isReset(set.round));
+            if (reset) {
+                return reset;
+            }
+            logging.log(`Grand Final Reset not on start.gg yet${wait === RESET_LOOKUP_DELAYS.at(-1) ? "" : ", trying again"}`);
+        } catch (e) {
+            logging.error(`Failed to look up the Grand Final Reset on start.gg - ${e?.message ?? e}`);
+        }
+    }
+    return null;
 }
 
 /**
@@ -178,8 +246,7 @@ const GQLSubmit = async (type, setId, winnerId, gameData) => {
             query: `
 				mutation ${type}($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
 					${type}(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
-						id
-						state
+						${REPORTED_SET_FIELDS}
 					}
 				}
 			`,
