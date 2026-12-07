@@ -580,11 +580,6 @@ app.get(`/fete`, (req, res) => {
     res.sendFile(charInfo.getFeteStock(character, colour));
 });
 
-app.get(`/vs`, (req, res) => {
-    const { query: { character, colour, side } } = req;
-    res.sendFile(charInfo.getVs(character, colour, side));
-});
-
 /* START APP */
 
 async function startApp() {
