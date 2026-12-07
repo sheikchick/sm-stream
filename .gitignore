@@ -66,6 +66,9 @@ log.txt
 tournaments/**
 docs/sample-slp/
 vods/**
+proposed-changes.md
 
 # The set being played (slpprocess.js); recreated as games are played
 data/json/current-set.json
+# Which page is in use, Melee or Crews (server.js); recreated by the next Update
+data/json/mode.json

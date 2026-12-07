@@ -158,11 +158,77 @@ function setSaved(data) {
 	savedCrews = { 1: fromServer(data.team1), 2: fromServer(data.team2) }
 }
 
+/* ---------- Slippi (crews mode) ---------- */
+
+const sameValue = (a, b) => String(a ?? "") === String(b ?? "")
+const samePerson = (...members) => members.every((m) => m && sameValue(m.slug, members[0].slug) && sameValue(m.name, members[0].name))
+
+/**
+ * Both crews as last read from the server, sent with Update: the server keeps its own stocks,
+ * characters and active member wherever what's sent still equals these (Slippi changed them since).
+ */
+function crewsBase() {
+	const team = (t) => ({
+		active: t.active,
+		players: t.players.map(({ slug, name, reserve, stocks, character, colour }) => ({ slug, name, reserve, stocks, character, colour }))
+	})
+	return { team1: team(info.team1), team2: team(info.team2) }
+}
+
+/**
+ * Slippi changed the crews on the server (stocks and characters at a game's end or start, the next
+ * member when one is out): copy that into the draft wherever the draft still has the old value, so
+ * it shows and isn't counted as an unsent change. Edits made here are left alone.
+ * @param {object} prev the data as last read
+ * @param {object} data the data just read
+ */
+function followServer(prev, data) {
+	if (!prev || !crews) {
+		return
+	}
+	readEditors()
+	for (const n of [1, 2]) {
+		const was = fromServer(prev[`team${n}`])
+		const now = fromServer(data[`team${n}`])
+		const draft = crews[n]
+		let editor = false
+		for (const list of ["main", "reserves"]) {
+			draft[list].forEach((member, i) => {
+				const before = was[list][i]
+				const after = now[list][i]
+				if (!samePerson(member, before, after)) {
+					return
+				}
+				const isActive = list === "main" && i === draft.active
+				if (sameValue(member.stocks, before.stocks) && !sameValue(after.stocks, before.stocks)) {
+					member.stocks = after.stocks
+					editor ||= isActive
+				}
+				const sameCharacter = (a, b) => sameValue(a.character, b.character) && sameValue(a.colour, b.colour)
+				if (sameCharacter(member, before) && !sameCharacter(after, before)) {
+					member.character = after.character
+					member.colour = after.colour
+					editor ||= isActive
+				}
+			})
+		}
+		if (draft.active === was.active && now.active !== was.active
+			&& samePerson(draft.main[now.active], was.main[now.active], now.main[now.active])) {
+			draft.active = now.active
+			editor = true
+		}
+		if (editor) {
+			fillEditor(n)
+		}
+	}
+}
+
 /** Polls what's saved, for the on-stream strip and the unsent-changes marks */
 function loadChanges() {
 	fetch("/crews.json")
 		.then((response) => response.json())
 		.then((data) => {
+			followServer(info, data)
 			setSaved(data)
 			renderLive()
 			refresh()
@@ -194,7 +260,7 @@ function update() {
 	fetch("/update-crews", {
 		method: 'POST',
 		headers: { "Content-Type": "application/json" },
-		body: sent,
+		body: JSON.stringify({ ...payload, base: crewsBase() }),
 		signal: updateController.signal
 	}).then((response) => {
 		if (!response.ok) {

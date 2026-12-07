@@ -5,7 +5,7 @@ const { randomUUID } = require("crypto");
 const slpTools = require("./slptools.js");
 const logging = require("./logging.js");
 const { SlippiGame } = require("@slippi/slippi-js");
-const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, DIRECTORY, MELEE, MATCHRESULT, CURRENTSET } = require("./data.js");
+const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, DIRECTORY, MELEE, CREWS, CREWS_MODE, MATCHRESULT, CURRENTSET } = require("./data.js");
 const { getTimecode, getDirectory } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const startgg = require("./startgg.js")
@@ -222,7 +222,12 @@ const loadGrandFinalReset = async (data, reportedSets) => {
 const checkSetEnd = async (info) => {
     /** afterSave(tournament) runs once the set is written, with the file's sets (null if writing failed) */
     const saveSet = (tournamentFolder, data, info, afterSave) => {
+        // A start.gg set already saved here was reported then: this is a later set played without
+        // loading its own start.gg set (e.g. a money match after Grand Finals), so don't report it.
+        // (start.gg refuses to report a completed set again anyway.)
+        let alreadySaved = false
         updateTournamentSets(tournamentFolder, (tournament) => {
+            alreadySaved = data.setId !== "" && tournament.sets.some((set) => String(set?.setId ?? "") === String(data.setId))
             // Files from before tournament names were stored take the name of the set being added
             if (!tournament.named && info.tournament) {
                 tournament.tournamentName = info.tournament;
@@ -237,7 +242,9 @@ const checkSetEnd = async (info) => {
                 setInProgress = false
                 saveCurrentSet()
                 //submit data to start.gg
-                if (config["start.gg"]["Auto-submit sets"] === "true") {
+                if (config["start.gg"]["Auto-submit sets"] === "true" && alreadySaved) {
+                    logging.warn(`Not submitting to start.gg: set ${data.setId} (${info.round}) was already saved for an earlier set. Load the new set from start.gg before it starts.`)
+                } else if (config["start.gg"]["Auto-submit sets"] === "true") {
                     startgg.submitStartggSet(data, info.startgg.startggSwapped)
                         .then((reportedSets) => {
                             if (reportedSets && isGrandFinal(info.round)) {
@@ -359,6 +366,126 @@ exports.test = async (path) => {
     }
 }
 
+/* ---------- Crews mode: Slippi updates crews.json instead of the Melee set ---------- */
+
+// Crew 1 is the lower port, as team 1 is in Melee mode
+const crewTeams = (info) => [info.team1, info.team2];
+
+/** A crew's main members (fixCrewsJSON puts them before the reserves, so `active` indexes both) */
+const crewMain = (team) => team.players.filter((p) => !p.reserve);
+
+const isOneVsOne = (teams) => slpTools.isTwoEvenTeams(teams) && teams[0].length === 1;
+
+/**
+ * A crews game starts: a crew whose active member has no stocks left brings in the next main member
+ * who has some (the operator usually picks who's next; this only covers it when they haven't), and
+ * each active member gets the character and colour they're playing.
+ */
+const crewsGameStart = async (settings, teams) => {
+    if (!isOneVsOne(teams)) {
+        logging.log(`Crews: not a 1v1 game (${teams.map((t) => t.length).join("v")}), not tracked.`);
+        return;
+    }
+    await updateData(CREWS, (info) => {
+        crewTeams(info).forEach((team, n) => {
+            const main = crewMain(team);
+            if (main[team.active].stocks === 0) {
+                for (let step = 1; step < main.length; step++) {
+                    const i = (team.active + step) % main.length;
+                    if (main[i].stocks > 0) {
+                        logging.log(`Crews: ${team.name} member ${team.active + 1} is out, member ${i + 1} (${main[i].name || "unnamed"}) is playing now`);
+                        team.active = i;
+                        break;
+                    }
+                }
+            }
+            const { character, colour } = slpTools.getCharacter(teams[n][0]);
+            if (character) {
+                main[team.active].character = character;
+                main[team.active].colour = colour || "";
+            }
+        });
+        return info;
+    });
+};
+
+/** Sheik/Zelda transforms during a crews game: update the active member's character */
+const crewsGameMid = async (gameObj) => {
+    const { game, teams } = gameObj;
+    try {
+        if (!isOneVsOne(teams)) {
+            return;
+        }
+        const playersLatestFrame = game.getLatestFrame()?.players;
+        if (!playersLatestFrame) {
+            return;
+        }
+        const latest = teams.map(([p]) => slpTools.getLatestCharacter(p, playersLatestFrame));
+        const key = JSON.stringify(latest);
+        if (key === gameObj.lastCharacters) {
+            return;
+        }
+        await updateData(CREWS, (info) => {
+            crewTeams(info).forEach((team, n) => {
+                if (latest[n]) {
+                    crewMain(team)[team.active].character = latest[n];
+                }
+            });
+            return info;
+        });
+        gameObj.lastCharacters = key;
+    } catch (e) {
+        logging.error(e);
+    }
+};
+
+/**
+ * A crews game ends: each active member keeps the stocks they had left in-game, but never more than
+ * they had before (only the operator adds stocks). A member left with none is out; the next one is
+ * brought in when the next game starts. A quit-out (LRA+Start) works the same way: stocks lost
+ * before it count, and one where no stock was lost changes nothing. No set, VOD or start.gg report.
+ */
+const crewsGameEnd = async (game, settings, teams) => {
+    const debug = config["Slippi"]["Debug Mode"] === "true";
+    const showScene = (scene) => {
+        if (!slpTools.hasCPU(settings) || debug) {
+            delayPromiseStart(1000, () => changeScene(scene));
+        }
+    };
+    if (!isOneVsOne(teams) || (slpTools.hasCPU(settings) && !debug)) {
+        logging.log("Crews: not a 1v1 between players, stocks not changed.");
+        showScene(config["OBS"]["Scenes"]["Game end scene"]);
+        return;
+    }
+    if (slpTools.isDraw(game)) {
+        logging.log("Crews: draw, stocks not changed. The sudden death decides it.");
+        return;
+    }
+    const playersLatestFrame = game.getLatestFrame()?.players;
+    if (!playersLatestFrame) {
+        logging.warn("Crews: couldn't read the end of the game, stocks not changed.");
+        return;
+    }
+    const info = await updateData(CREWS, (info) => {
+        crewTeams(info).forEach((team, n) => {
+            const member = crewMain(team)[team.active];
+            const left = playersLatestFrame[teams[n][0].playerIndex]?.post?.stocksRemaining;
+            if (Number.isFinite(left)) {
+                member.stocks = Math.min(member.stocks, left);
+            }
+        });
+        return info;
+    });
+    const summary = crewTeams(info).map((team) => {
+        const member = crewMain(team)[team.active];
+        return `${member.name || team.name}: ${member.stocks ? `${member.stocks} stock${member.stocks === 1 ? "" : "s"} left` : "out"}`;
+    });
+    logging.log(`Crews game over - ${summary.join(", ")}`);
+    // A crew with no stocks left has lost the crew battle
+    const crewOut = crewTeams(info).some((team) => crewMain(team).every((p) => p.stocks === 0));
+    showScene(config["OBS"]["Scenes"][crewOut ? "Set end scene" : "Game end scene"]);
+};
+
 /**
  * Executed on game start
  * @param {*} path  Path to the .slp file
@@ -372,6 +499,9 @@ exports.gameStart = async (path) => {
         return null;
     }
     const teams = slpTools.getSlippiTeams(settings.players);
+    // The game counts towards whichever page is in use now, to its end (see data.fixMode)
+    const mode = global.mode;
+    global.gameMode = mode;
 
     //Change scene to GameScene if game has been played for less than 10 seconds to avoid mismatched scenes when streaming Netplay
     if (game.getStats()?.playableFrameCount < 600) {
@@ -387,11 +517,18 @@ exports.gameStart = async (path) => {
         }
     }
 
+    // Crews mode: the crew battle is updated instead, and the Melee set (melee.json, set tracking,
+    // VODs, start.gg) is left alone
+    if (mode === CREWS_MODE) {
+        await crewsGameStart(settings, teams);
+        return { game, settings, teams, mode };
+    }
+
     // Only 1v1s and 2v2s are tracked (Debug Mode too): a free-for-all, 1v2 or 3-player game
     // leaves the overlay, scores and set alone
     if (!slpTools.isTwoEvenTeams(teams)) {
         logging.log(`Not a 1v1 or 2v2 game (${teams.map((t) => t.length).join("v")}), not tracked.`);
-        return { game, settings, teams };
+        return { game, settings, teams, mode };
     }
 
     await updateData(MELEE, (info) => {
@@ -424,7 +561,7 @@ exports.gameStart = async (path) => {
         return info;
     });
 
-    return { game, settings, teams };
+    return { game, settings, teams, mode };
 };
 
 
@@ -439,6 +576,9 @@ exports.gameStart = async (path) => {
  */
 exports.gameMid = async (gameObj) => {
     const { game, teams } = gameObj;
+    if (gameObj.mode === CREWS_MODE) {
+        return crewsGameMid(gameObj);
+    }
     try {
         if (slpTools.isTwoEvenTeams(teams)) {
             const playersLatestFrame = game.getLatestFrame()?.players;
@@ -477,8 +617,11 @@ exports.gameMid = async (gameObj) => {
  * @param {slpTools.getSlippiTeams} teams   Teams in play
  * @returns                                 Promise to write output to info.json
  */
-exports.gameEnd = async ({ game, settings, teams }) => {
+exports.gameEnd = async ({ game, settings, teams, mode }) => {
     global.gameInProgress = false;
+    if (mode === CREWS_MODE) {
+        return crewsGameEnd(game, settings, teams);
+    }
     // Not scored: a game that isn't a 1v1 or 2v2 (even in Debug Mode, which only lets through
     // short, low-damage or LRA-Start games), or with Debug Mode off one isValidGame refuses
     if (!slpTools.isTwoEvenTeams(teams)

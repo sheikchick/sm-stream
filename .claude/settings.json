@@ -2,7 +2,9 @@
   "permissions": {
     "deny": [
       "Edit(/tournaments/**)",
-      "Edit(./tournaments/**)"
+      "Edit(./tournaments/**)",
+      "Read(./proposed-changes.md)",
+      "Edit(./proposed-changes.md)"
     ]
   }
 }

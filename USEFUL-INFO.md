@@ -10,3 +10,8 @@ Things that affect crews.json
     - fixCrewsJSON / crewMember (normalised on every read and write)
 - scripts/crews.js
     - buildPayload, fromServer / toServer
+    - crewsBase, followServer (Slippi's changes in Crews mode)
+- slpprocess.js
+    - crewsGameStart / crewsGameMid / crewsGameEnd (Crews mode)
+- server.js
+    - /update-crews, keepSlippiCrewFields

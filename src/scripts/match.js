@@ -23,7 +23,7 @@ function obsConnect() {
 					value["scenes"].forEach(function (scene) {
 						$("#scenes").append(new Option(scene["sceneName"], scene["sceneName"]));
 					})
-					$("#scenes").val(value["current-scene"])
+					$("#scenes").val(value.currentProgramSceneName)
 				})
 		})
 		.catch(err => {
@@ -39,6 +39,75 @@ function updateScene() {
 			console.log("Changed scene to '" + newScene + "'");
 		})
 }
+
+const MODE_LABELS = { melee: "Melee", crews: "Crews" }
+
+/** Show a mode ("melee" / "crews") on the badge */
+function showMode(mode) {
+	mode = mode === "crews" ? "crews" : "melee"
+	const $badge = $(".mode-badge")
+	if ($badge.attr("data-mode") === mode && $badge.attr("title")) {
+		return
+	}
+	const other = mode !== $badge.attr("data-page")
+	$badge.attr("data-mode", mode).toggleClass("is-other", other)
+	$badge.find(".mode-badge__text").text(`Slippi: ${MODE_LABELS[mode]}`)
+	$badge.attr({
+		title: other
+			? `Slippi games count towards the ${MODE_LABELS[mode]} page, the last one updated. Click to track them on this page.`
+			: "Slippi games count towards this page (the last one updated)",
+		role: other ? "button" : null,
+		tabindex: other ? "0" : null
+	})
+}
+
+/**
+ * Show what Slippi games count towards: the last page to press Update (mode.json). Highlighted
+ * when it's the other page, since this page's games aren't tracked until its Update is pressed
+ * or the badge is clicked.
+ */
+function updateModeBadge() {
+	fetch("/mode.json", { cache: "no-store" })
+		.then((r) => r.ok ? r.json() : null)
+		.then((data) => data && showMode(data.mode))
+		.catch(() => { })
+		.finally(() => setTimeout(updateModeBadge, 1000))
+}
+
+/** Badge clicked while orange: Slippi games count towards this page from now on */
+function claimMode(e) {
+	const $badge = $(".mode-badge")
+	if (!$badge.hasClass("is-other")) {
+		return // a click on the quiet badge folds the strip, like the rest of its header
+	}
+	// The badge sits in the strip's header button: don't fold the strip as well
+	e.preventDefault()
+	e.stopPropagation()
+	fetch("/mode", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ mode: $badge.attr("data-page") })
+	})
+		.then((r) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+		.then((data) => showMode(data.mode))
+		.catch((err) => {
+			console.error("Couldn't switch the Slippi mode", err)
+			flashState($badge, "err")
+		})
+}
+
+$(() => {
+	const $badge = $(".mode-badge")
+	if (!$badge.length) {
+		return
+	}
+	$badge.on("click", claimMode).on("keydown", (e) => {
+		if ((e.key === "Enter" || e.key === " ") && $badge.hasClass("is-other")) {
+			claimMode(e)
+		}
+	})
+	updateModeBadge()
+})
 
 const OUTPUT_LABELS = { stream: "On stream", vod: "On VOD", overlay: "On overlay" }
 
@@ -61,33 +130,11 @@ function updateOutputBadge() {
 	})
 }
 
+/** The clip button only works while OBS is recording */
 function getRecordStatus() {
 	obs.call('GetRecordStatus')
-		.catch(() => false)
-		.then(({ outputActive }) => {
-			$.ajax({
-				type: 'GET',
-				url: "/recording-status",
-				data: {},
-				success: function (response) {
-					if (outputActive && response.recordingStatus) {
-						$("#ffmpeg-record").text("Recording...");
-						$("#ffmpeg-record").css("background-color", "#9146FF");
-						$("#ffmpeg-record").css("border-bottom", "3px solid #44158a");
-					} else {
-						$("#ffmpeg-record").text("Record");
-						$("#ffmpeg-record").css("background-color", "#FFFFFF");
-						$("#ffmpeg-record").css("border-bottom", "3px solid #AAA");
-					}
-				},
-				error: function (response) {
-					console.log(response)
-				},
-				timeout: 5000
-			})
-			$('#ffmpeg-record').prop('disabled', !outputActive);
-			$('#ffmpeg-clip').prop('disabled', !outputActive);
-		});
+		.then(({ outputActive }) => outputActive, () => false)
+		.then((outputActive) => $('#ffmpeg-clip').prop('disabled', !outputActive));
 }
 
 function clip() {

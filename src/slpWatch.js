@@ -16,7 +16,19 @@ const ENDED = 'ended';       // gameEnd() handled; later writes to this file are
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A running game whose replay hasn't changed for this long has stopped being written: the console was
+// reset or lost its connection, so no game end will come. Melee writes no frames while paused either,
+// so this only clears global.gameInProgress (Update then stops treating a game as on); the game itself
+// stays tracked and turns it back on if its replay grows again.
+const STALE_MS = 15000;
+
+// After a watcher error (folder deleted or renamed, drive unplugged, no permission), watch again this often
+const RETRY_DELAY = 10000;
+
 let watcher;
+let staleTimer;
+let retryTimer;
+let failing = false; // the watcher has failed and hasn't worked since: log the failure once
 
 /**
  * Search for .slp file changes in a directory and track their data
@@ -32,17 +44,71 @@ exports.watch = (dir) => {
         }
         // no rootSlpPath: Slippi Launcher settings could not be read, compareDirectory already warned
     })
+    startWatching(dir, {});
+};
 
+/**
+ * (Re)start the watcher. `games` is every file seen so far: a retry after an error passes the same
+ * object on, so a game being played carries on instead of being taken for a new one.
+ */
+const startWatching = (dir, games) => {
     watcher?.close();
-    watcher = chokidar.watch(dir, {
+    clearInterval(staleTimer);
+    clearTimeout(retryTimer);
+    if (Object.keys(games).length === 0) {
+        failing = false; // a new folder (exports.watch), not a retry
+    }
+    retryTimer = null;
+    const current = chokidar.watch(dir, {
         ignored: ignoredRegex,
         depth: 0,
         persistent: true,
         usePolling: true,
         ignoreInitial: true,
     });
+    watcher = current;
 
-    const games = {};
+    // Without a listener, a watcher error would stop the whole app. Retry until watching works again;
+    // one retry at a time, and none once the watcher has been replaced (config saved meanwhile).
+    current.on("error", (e) => {
+        if (retryTimer || watcher !== current) {
+            return;
+        }
+        if (!failing) {
+            failing = true;
+            logging.error(`Slippi folder watcher failed (${e?.code || e?.message || e}), retrying every ${RETRY_DELAY / 1000}s: '${dir}'`, false);
+        }
+        retryTimer = setTimeout(() => {
+            retryTimer = null;
+            if (watcher === current) {
+                startWatching(dir, games);
+            }
+        }, RETRY_DELAY);
+    });
+
+    // A retried watcher that has gone RETRY_DELAY without an error is working again
+    if (failing) {
+        const recovered = setTimeout(() => {
+            if (failing && watcher === current && !retryTimer) {
+                failing = false;
+                logging.log(`Watching the Slippi folder again: '${dir}'`);
+            }
+        }, RETRY_DELAY);
+        current.on("error", () => clearTimeout(recovered));
+    }
+
+    staleTimer = setInterval(() => {
+        if (!global.gameInProgress) {
+            return;
+        }
+        const now = Date.now();
+        const running = Object.values(games).filter((g) => g.state === RUNNING);
+        if (running.length && running.every((g) => now - g.lastChange > STALE_MS)) {
+            global.gameInProgress = false;
+            logging.warn(`No new replay data for ${STALE_MS / 1000}s: treating the game as stopped (console reset, disconnected or paused?)`);
+        }
+    }, 5000);
+
     watcher.on("change", (path) => {
         const gameObj = games[path];
 
@@ -60,7 +126,7 @@ exports.watch = (dir) => {
                     }
                     logging.log(`New file at: ${path}`);
                     global.gameInProgress = true;
-                    games[path] = { ...started, state: RUNNING, lastUpdate: Promise.resolve() };
+                    games[path] = { ...started, state: RUNNING, lastUpdate: Promise.resolve(), lastChange: Date.now() };
                 })
                 .catch((err) => {
                     logging.error(`Failed to process game start for ${path} - ${err}`);
@@ -73,6 +139,11 @@ exports.watch = (dir) => {
         // (Slippi finalising it), which must not be treated as a new game.
         if (gameObj.state !== RUNNING) {
             return;
+        }
+        gameObj.lastChange = Date.now();
+        if (!global.gameInProgress) {
+            global.gameInProgress = true;
+            logging.log(`Replay data again: ${path}`);
         }
 
         // Rarely, gameEnd may be true on the second last onChange, as well as the last.

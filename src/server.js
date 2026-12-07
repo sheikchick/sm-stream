@@ -17,7 +17,7 @@ const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
 const startgg = require("./startgg.js");
 const setHistory = require("./set-history.js");
-const { readData, writeData, MELEE, CREWS, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
+const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { watch } = require("./slpwatch.js");
 const { checkSetStart, test, loadCurrentSet } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
@@ -39,6 +39,10 @@ global.preview = process.env.SM_STREAM_PREVIEW === "1";
 global.gameInProgress = false;
 global.timecode = "";
 global.currentSet = [];
+// Which page is in use, "melee" or "crews" (mode.json, see data.fixMode), and the mode of the game
+// being played: a game keeps the mode it started in
+global.mode = MELEE_MODE;
+global.gameMode = MELEE_MODE;
 
 const layoutsDir = path.join(__dirname, 'views/layouts');
 
@@ -46,6 +50,10 @@ app.set('views', layoutsDir);
 app.set('view engine', 'hbs');
 const partialsDir = path.join(__dirname, 'views/partials');
 hbs.registerPartials(partialsDir);
+// {{{json value}}}: a value as a JavaScript literal inside a page's <script>. {{value}} escapes it for
+// HTML instead, which inside a script mangles characters such as & " ' = (an OBS password with them
+// then fails). "<" is escaped too, so the value can't close the script tag.
+hbs.registerHelper("json", (value) => JSON.stringify(value ?? "").replace(/</g, "\\u003c"));
 if (preview) {
     // Partials are otherwise read once at startup: re-read them so template edits show on refresh
     app.disable('view cache');
@@ -72,12 +80,114 @@ app.get("/", (req, res) => {
     res.redirect('/melee');
 });
 
-app.post("/update-melee", (req, res) => {
-    let info = req.body;
-    if (gameInProgress) {
-        checkSetStart(info);
+/**
+ * Fields Slippi writes (scores, characters, singles/doubles) that the Melee page didn't change keep
+ * their value on the server. `base` is each field as the page last read it: a sent value still equal to
+ * it wasn't edited, so whatever Slippi wrote since (e.g. a point for the game that just ended) stays.
+ * A value that differs was edited on purpose and wins. Requests without `base` replace everything.
+ */
+const keepSlippiFields = (info, current, base) => {
+    if (!base || typeof base !== "object") {
+        return;
     }
-    writeData(MELEE, info)
+    const sameCharacter = (a, b) => a && b && String(a.character ?? "") === String(b.character ?? "")
+        && String(a.colour ?? "") === String(b.colour ?? "");
+    for (const team of ["team1", "team2"]) {
+        const sent = info[team], was = base[team], now = current[team];
+        if (!sent || !was) {
+            continue;
+        }
+        if (Number.isFinite(was.score)) {
+            if (Number(sent.score) === was.score) {
+                sent.score = now.score;
+            } else if (now.score !== was.score) {
+                logging.log(`${team} score: kept the edit (${sent.score}) over Slippi's ${now.score}`);
+            }
+        }
+        (sent.players ?? []).forEach((player, i) => {
+            if (player && sameCharacter(player, was.players?.[i])) {
+                player.character = now.players[i].character;
+                player.colour = now.players[i].colour;
+            }
+        });
+    }
+    if (typeof base.isDoubles === "boolean" && info.isDoubles === base.isDoubles) {
+        info.isDoubles = current.isDoubles;
+    }
+};
+
+/**
+ * The Crews page's version of keepSlippiFields: Slippi writes each crew's active member, and the
+ * active members' stocks and characters (slpprocess.js). `base` is both crews as the page last read
+ * them. A field is only kept from the server when the member at that place is the same person in what
+ * was sent, the base and the server (rows can be added, removed or moved between Updates).
+ */
+const keepSlippiCrewFields = (info, current, base) => {
+    if (!base || typeof base !== "object") {
+        return;
+    }
+    const same = (a, b) => String(a ?? "") === String(b ?? "");
+    const samePerson = (...members) => members.every((m) => m && typeof m === "object"
+        && same(m.slug, members[0].slug) && same(m.name, members[0].name) && !!m.reserve === !!members[0].reserve);
+    for (const team of ["team1", "team2"]) {
+        const sent = info[team], was = base[team], now = current[team];
+        if (!sent || !was || !Array.isArray(sent.players) || !Array.isArray(was.players)) {
+            continue;
+        }
+        sent.players.forEach((member, i) => {
+            const before = was.players[i], server = now.players[i];
+            if (!samePerson(member, before, server)) {
+                return;
+            }
+            if (same(member.stocks, before.stocks)) {
+                member.stocks = server.stocks;
+            }
+            if (same(member.character, before.character) && same(member.colour, before.colour)) {
+                member.character = server.character;
+                member.colour = server.colour;
+            }
+        });
+        if (sent.active === was.active && samePerson(sent.players[now.active], was.players[now.active], now.players[now.active])) {
+            sent.active = now.active;
+        }
+    }
+};
+
+/** mode.json (Melee mode when there's no file yet) */
+const readMode = () => readData(MODE);
+
+/** Which page is in use (see data.fixMode): the last one to Update */
+const setMode = (mode) => {
+    if (global.mode === mode) {
+        return;
+    }
+    global.mode = mode;
+    logging.log(`${mode === CREWS_MODE ? "Crews" : "Melee"} mode: Slippi games now count towards the ${mode === CREWS_MODE ? "crew battle" : "Melee set"}`);
+    writeData(MODE, { mode }).catch((e) => logging.error(`Failed to save mode.json - ${e?.message ?? e}`));
+};
+
+// The mode badge on the Melee and Crews pages: switch what Slippi games count towards without an Update
+app.post("/mode", (req, res) => {
+    const mode = req.body?.mode;
+    if (mode !== MELEE_MODE && mode !== CREWS_MODE) {
+        return res.status(400).json({ error: "mode must be melee or crews" });
+    }
+    setMode(mode);
+    res.json({ mode: global.mode });
+});
+
+app.post("/update-melee", (req, res) => {
+    const { base, ...info } = req.body ?? {};
+    setMode(MELEE_MODE);
+    // In the same queue as Slippi's writes, so nothing lands between reading and writing
+    updateData(MELEE, (current) => {
+        keepSlippiFields(info, current, base);
+        // Only a Melee game can start a set (a crews game being played finishes as one)
+        if (gameInProgress && global.gameMode === MELEE_MODE) {
+            checkSetStart(info);
+        }
+        return info;
+    })
         .then(() => {
             logging.log("Updated melee.json")
             res.sendStatus(200);
@@ -89,11 +199,16 @@ app.post("/update-melee", (req, res) => {
 
 // Replies with crews.json as saved (normalised by fixCrewsJSON), so the page can show exactly that
 app.post("/update-crews", (req, res) => {
-    writeData(CREWS, req.body)
-        .then(() => readData(CREWS))
+    const { base, ...info } = req.body ?? {};
+    setMode(CREWS_MODE);
+    updateData(CREWS, (current) => {
+        keepSlippiCrewFields(info, current, base);
+        return info;
+    })
         .then((data) => {
             logging.log("Updated crews.json")
-            res.json(data);
+            // updateData returns what was written; send it normalised, as /crews.json serves it
+            res.json(fixCrewsJSON(data));
         })
         .catch(() => {
             res.sendStatus(500);
@@ -176,10 +291,11 @@ fs.readdir(overlayDir, {withFileTypes: true}).then((overlays) => {
 // endpoints for data in /data/json
 
 DATAFILES.forEach((f) => {
-    // crews.json is always served normalised, so a missing or old-format file still reads as valid crews
-    if (f === CREWS) {
+    // crews.json and mode.json are always served normalised, so a missing or old-format file still
+    // reads as valid crews / Melee mode
+    if (f === CREWS || f === MODE) {
         app.all(`/${f}`, (req, res) => {
-            readData(CREWS).then((data) => res.json(data));
+            readData(f).then((data) => res.json(data));
         });
         return;
     }
@@ -478,6 +594,9 @@ app.get(`/vs`, (req, res) => {
 async function startApp() {
     logging.log("Starting app")
     server?.close();
+    // The mode as it was when the app last stopped (no file yet: Melee)
+    global.mode = (await readMode()).mode;
+    logging.log(`${global.mode === CREWS_MODE ? "Crews" : "Melee"} mode (the last page updated)`);
     if (preview) {
         const port = process.env.PORT || 5001;
         server = app.listen(port, "127.0.0.1", () => {
@@ -501,6 +620,22 @@ async function startApp() {
 
 process.on('exit', function () {
     logging.error("Exiting program...")
+});
+
+// Node exits on an error nothing handles. Mid-stream that loses scores, scenes and VODs, so log it
+// and keep running instead: requests and Slippi events are handled independently, so one failing
+// rarely leaves the rest in a bad state. Restarting between sets is still the safe thing to do.
+const errorText = (e) => e?.stack || e?.message || String(e);
+process.on('unhandledRejection', (reason) => {
+    logging.error(`Unhandled error (the app keeps running) - ${errorText(reason)}`);
+});
+process.on('uncaughtException', (e) => {
+    // The web server couldn't start: running on would serve nothing
+    if (e?.syscall === "listen") {
+        logging.error(`Could not start the web server - ${errorText(e)}`);
+        process.exit(1);
+    }
+    logging.error(`Unexpected error (the app keeps running, restart it between sets to be safe) - ${errorText(e)}`);
 });
 
 if (require.main == module) {

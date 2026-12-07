@@ -27,10 +27,10 @@
 	<script src="scripts/solid.min.js"></script>
 	<script src="scripts/brands.min.js"></script>
 	<script>
-		var bestOfValue = "{{ bestOf }}"
-		var tournament = "{{tournament}}"
-		var obsPort = "{{ obsPort }}"
-		var obsPassword = "{{obsPassword}}"
+		var bestOfValue = String({{{json bestOf}}})
+		var tournament = {{{json tournament}}}
+		var obsPort = {{{json obsPort}}}
+		var obsPassword = {{{json obsPassword}}}
 		var isHandwarmers = {{ isHandwarmers }}
 	</script>
 	<link rel="stylesheet" type="text/css" href="css/fonts.css">
