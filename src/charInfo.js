@@ -31,18 +31,12 @@ exports.getCsp = (characterName, colour) => _getCsp(this.getCharacterByName(char
 
 exports.getStock = (characterName, colour) => {
     const {character, colours, stock} = this.getCharacterByName(characterName);
-    return path.join(
-        ...([stockDir]),
-        `${stock || path.join(character, getColourSafe(colours, colour))}.png`
-    );
+    return path.join(stockDir, `${stock || path.join(character, getColourSafe(colours, colour))}.png`);
 };
 
 exports.getFeteStock = (characterName, colour) => {
     const {character, colours, stock} = this.getCharacterByName(characterName);
-    return path.join(
-        ...([feteStockDir]),
-        `${stock || path.join(character, getColourSafe(colours, colour))}.png`
-    );
+    return path.join(feteStockDir, `${stock || path.join(character, getColourSafe(colours, colour))}.png`);
 };
 
 exports.getVs = (characterName, colour, side) => {

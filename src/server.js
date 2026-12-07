@@ -576,14 +576,14 @@ app.get(`/csp`, (req, res) => {
 });
 
 app.get(`/stock`, (req, res) => {
-    const { query: { character, colour, overlay } } = req;
-    res.sendFile(charInfo.getStock(character, colour, overlay));
+    const { query: { character, colour } } = req;
+    res.sendFile(charInfo.getStock(character, colour));
 });
 
 //fete stock icons
 app.get(`/fete`, (req, res) => {
-    const { query: { character, colour, overlay } } = req;
-    res.sendFile(charInfo.getFeteStock(character, colour, overlay));
+    const { query: { character, colour } } = req;
+    res.sendFile(charInfo.getFeteStock(character, colour));
 });
 
 app.get(`/vs`, (req, res) => {
