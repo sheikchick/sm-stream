@@ -102,7 +102,8 @@ function update() {
 			tournament: $("#tournament-change").val(),
 			isDoubles,
 			bestOf: bestOfValue,
-			isHandwarmers: $("#handwarmer").prop("checked")
+			isHandwarmers: $("#handwarmer").prop("checked"),
+			base: slippiBase()
 		}),
 		signal: updateController.signal
 	}).then((response) => {
@@ -122,8 +123,32 @@ function update() {
 }
 
 
+/**
+ * The values Slippi sets (scores, characters, singles/doubles) as this page last read them, which its
+ * fields were filled from. The server keeps its own value for any field still equal to its base, so an
+ * Update sent just after a game can't undo what Slippi wrote in the meantime (see /update-melee).
+ */
+function slippiBase() {
+	const character = (id) => {
+		const $actual = $(`#${id}-character-actual`)
+		return $actual.attr("character") === undefined ? null
+			: { character: $actual.attr("character"), colour: $actual.attr("colour") }
+	}
+	const score = (n) => {
+		const value = parseInt($(`#p${n}-score-actual`).attr("data-score"))
+		return Number.isFinite(value) ? value : null
+	}
+	return {
+		team1: { score: score(1), players: [character("p1"), character("p1d")] },
+		team2: { score: score(2), players: [character("p2"), character("p2d")] },
+		isDoubles: serverIsDoubles ?? null
+	}
+}
+
 // The start.gg set in melee.json when the page last read it, to spot the server changing it
 let serverSetId
+// isDoubles in melee.json when the page last read it, to spot the server changing it
+let serverIsDoubles
 
 /** Show a start.gg set (melee.json's startgg) as the current set */
 function showStartggSet(startgg) {
@@ -203,6 +228,13 @@ function loadChanges() {
 				document.getElementById("p2-score-change").value = info.team2.score
 			}
 
+
+			// Singles/doubles changed on the server (Slippi sets it at each game start): follow it, so
+			// it isn't shown as an unsent change or sent back by the next Update
+			if (info.isDoubles !== serverIsDoubles && isDoubles !== info.isDoubles) {
+				toggleDoubles()
+			}
+			serverIsDoubles = info.isDoubles
 
 			//casters
 			$("#caster1-name").attr("value", info.casters[0].name)

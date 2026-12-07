@@ -6,6 +6,7 @@ const logging = require("./logging");
 exports.MELEE = 'melee.json';
 exports.CREWS = 'crews.json';
 exports.CURRENTSET = 'current-set.json';
+exports.MODE = 'mode.json';
 exports.MATCHRESULT = 'match-result.json';
 exports.DOLPHIN = 'dolphin.json';
 exports.REPLAYQUEUE = 'replay-queue.json';
@@ -16,6 +17,7 @@ exports.DATAFILES = [
     this.MELEE,
     this.CREWS,
     this.CURRENTSET,
+    this.MODE,
     this.MATCHRESULT,
     this.DOLPHIN,
     this.REPLAYQUEUE,
@@ -39,6 +41,7 @@ const enqueue = (file, task) => {
 const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(data)
     : file === this.CREWS ? this.fixCrewsJSON(data)
     : file === this.CURRENTSET ? this.fixCurrentSet(data)
+    : file === this.MODE ? this.fixMode(data)
     : data;
 
 const serialize = (file, data) => JSON.stringify(normalise(file, data));
@@ -95,6 +98,15 @@ exports.updateData = async (file, change) => {
 };
 
 /**
+ * mode.json: which page is in use, so Slippi knows what a game counts towards. "melee" scores the
+ * Melee set (melee.json, set tracking, VODs, start.gg); "crews" updates the crew battle (crews.json)
+ * and leaves the Melee set alone. The last page to Update sets it (server.js).
+ */
+exports.MELEE_MODE = "melee";
+exports.CREWS_MODE = "crews";
+exports.fixMode = (json) => ({ mode: json?.mode === this.CREWS_MODE ? this.CREWS_MODE : this.MELEE_MODE });
+
+/**
  * current-set.json: the set being played, kept so a restart mid-set doesn't lose it (see
  * slpprocess.js). `games` as checkSetEnd saves them, `timecode` where the set starts in the
  * recording (ms, or "" when unknown) and `recording` the file it was recording to then.
@@ -125,7 +137,12 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)
         .then((data) => JSON.parse(data))
         .catch((e) => {
-            logging.error(`Failed to open ${file} - ${e}`)
+            // No crews.json or mode.json yet is normal: they read as their defaults until first saved
+            if (e.code === "ENOENT" && (file === this.CREWS || file === this.MODE)) {
+                logging.debugLog(`No ${file} yet, using its defaults`)
+            } else {
+                logging.error(`Failed to open ${file} - ${e}`)
+            }
             return {};
         })
         .then((json) => normalise(file, json))

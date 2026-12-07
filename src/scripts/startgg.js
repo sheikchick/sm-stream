@@ -38,7 +38,6 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 			$("#streams").hide()
 			$("#events").hide()
 			$("#phases").hide()
-			$("#phase-groups").hide()
 			$("#get-sets").hide()
 			if (result?.data?.tournament == null) {
 				setTournamentImage(null)
@@ -106,7 +105,6 @@ const getEventPhases = (eventId = "") => new Promise((resolve, reject) => {
 		.then((result) => {
 			$("#streams").hide()
 			$("#phases").hide()
-			$("#phase-groups").hide()
 			$("#get-sets").hide()
 			if (result["data"]["event"]["phases"] == null) {
 				$("#right-wrapper").css("display", "none")
@@ -126,54 +124,6 @@ const getEventPhases = (eventId = "") => new Promise((resolve, reject) => {
 				}
 				$("#phases").attr("tournament-slug", result["data"]["event"]["tournament"]["slug"])
 				$("#phases").show()
-			}
-			resolve()
-		});
-})
-
-/* GET PHASEGROUPS IN PHASE (Pool A1, Pool A2, ...) */
-const getPhaseGroups = (phaseId = "") => new Promise((resolve, reject) => {
-	if (!phaseId)
-		phaseId = $("#phases :selected").val()
-	startggQuery(`
-				query PhaseGroups($id:ID!){
-					phase(id:$id){
-				  		name
-				  		phaseGroups{
-							nodes{
-					  			id
-					  			displayIdentifier
-							}
-				  		}
-					}
-			  	}
-			`, {
-				id: phaseId
-			})
-		.then((result) => {
-			$("#streams").hide()
-			$("#phase-groups").hide()
-			$("#get-sets").hide()
-			if (result["data"]["phase"]["phaseGroups"] == null) {
-				$("#right-wrapper").css("display", "none")
-				return
-			}
-			$("#phase-groups").empty()
-			if (result["data"]["phase"]["phaseGroups"]["nodes"].length > 1) {
-				$("#phase-groups").append(new Option("Select...", 0));
-			}
-			for (let pg of result["data"]["phase"]["phaseGroups"]["nodes"]) {
-				pgOption = new Option(pg["displayIdentifier"], pg["id"]);
-				$("#phase-groups").append(pgOption);
-				$("#phase-groups").attr("tournament-slug", tournamentSlug)
-			}
-			if (result["data"]["phase"]["phaseGroups"]["nodes"].length > 1) {
-				$("#phase-groups").show()
-			} else {
-				//for overloading - select the only available option and then hide the element for clarity
-				$("#phase-groups").val($("#phase-groups option:first").val());
-				$("#phase-groups").hide()
-				showGetSets()
 			}
 			resolve()
 		});
@@ -230,6 +180,64 @@ const SET_SLOTS_FIELDS = `
 const isComplexityError = (result) => result?.errors?.some((e) => /complexity is too high/i.test(e.message || ""))
 
 /* GET AND LOAD SETS FROM THE STREAMQUEUE */
+// The stream queue is read straight from the tournament, not from start.gg's
+// lagging set search (see fetchPhaseGroupSets), so it is always current.
+// button: the load button that was clicked. Flashes red if the tournament
+// can't be loaded, orange if it has no stream queue.
+function getStreamQueues(button = null) {
+	const tournamentSlug = extractSlug($("#tournament-slug").val())
+	startggQuery(`
+				query StreamQueueStreams($tourneySlug: String!) {
+					tournament(slug: $tourneySlug) {
+						id
+						name
+						images {
+							type
+							url
+						}
+						streamQueue {
+							stream {
+								streamSource
+								streamName
+							}
+						}
+					}
+				}
+			`, {
+				tourneySlug: tournamentSlug
+			})
+		.then((result) => {
+			$("#streams").hide().empty()
+			$("#events").hide()
+			$("#phases").hide()
+			$("#get-sets").hide()
+			if (result?.data?.tournament == null) {
+				setTournamentImage(null)
+				flashState(button, "err")
+				return
+			}
+			const image = result.data.tournament.images?.find((el) => el.type === "profile")
+			setTournamentImage(image?.url)
+			tournamentName = result.data.tournament.name
+			const streamQueue = result.data.tournament.streamQueue || []
+			if (streamQueue.length === 0) {
+				flashState(button, "warn")
+			} else if (streamQueue.length === 1) {
+				getStreamQueue(tournamentSlug, streamQueue[0].stream.streamName)
+			} else {
+				$("#streams").append(new Option("Select...", 0))
+				for (const { stream } of streamQueue) {
+					$("#streams").append(new Option(stream.streamName, stream.streamName))
+				}
+				$("#streams").attr("tournament-slug", tournamentSlug).show()
+			}
+		})
+		.catch((error) => {
+			console.error("getStreamQueues:", error)
+			flashState(button, "err")
+		});
+}
+
 // A stream queue can't be paged; it is short enough in practice
 function getStreamQueue(tournamentSlug, streamName) {
 	tournamentSlug ? "" : tournamentSlug = $("#streams").attr("tournament-slug")
@@ -473,83 +481,6 @@ function constructSetObject(set, matchRound, roster = null) {
 		return (matchData)
 	}
 	return null;
-}
-
-/* Submit first, if error try to update, if error give up */
-// No client timeout: the server queues the request behind the rate limiter
-// and sends it even if the page stops waiting, so wait for its answer
-function submitStartggSet(setId, winnerId, gameData) {
-	startggQuery(`
-				mutation reportSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
-					reportBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
-						id
-						state
-					}
-				}
-			`, {
-				"setId": setId,
-				"winnerId": winnerId,
-				"gameData": gameData
-			})
-		.then((result) => {
-			if (typeof result.errors !== "undefined") {
-				console.error(result.errors[0].message)
-				console.error({ setId, winnerId, gameData })
-				updateStartggSet(setId, winnerId, gameData)
-			} else {
-				$("#submit-startgg-set").css("background-color", "#55F76B");
-				$("#submit-startgg-set").css("border-bottom", "3px solid #349641");
-				$("#submit-startgg-set").text("Submitted ");
-				$("#submit-startgg-set").append('<i class="fa-solid fa-thumbs-up"></i>')
-				setTimeout(function () {
-					$("#submit-startgg-set").css("background-color", "#FFF");
-					$("#submit-startgg-set").css("border-bottom", "3px solid #AAA");
-					$("#submit-startgg-set").text("Submit start.gg");
-				}, 2000);
-			}
-
-		})
-}
-
-/* Definitely dont need 2 of these but im lazy and in a rush at the point of writing this */
-function updateStartggSet(setId, winnerId, gameData) {
-	startggQuery(`
-				mutation updateSet($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
-					updateBracketSet(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
-						id
-						state
-					}
-				}
-			`, {
-				"setId": setId,
-				"winnerId": winnerId,
-				"gameData": gameData
-			})
-		.then((result) => {
-			if (typeof result.errors !== "undefined") {
-				console.error(result.errors[0].message)
-				$("#submit-startgg-set").css("background-color", "#F56262");
-				$("#submit-startgg-set").css("border-bottom", "3px solid #F53535");
-				$("#submit-startgg-set").text("Error ");
-				$("#submit-startgg-set").append('<i class="fa-solid fa-triangle-exclamation"></i>')
-				setTimeout(function () {
-					$("#submit-startgg-set").css("background-color", "#FFF");
-					$("#submit-startgg-set").css("border-bottom", "3px solid #AAA");
-					$("#submit-startgg-set").text("Submit start.gg");
-				}, 2000);
-			} else {
-				$("#submit-startgg-set").css("background-color", "#55F76B");
-				$("#submit-startgg-set").css("border-bottom", "3px solid #349641");
-				$("#submit-startgg-set").text("Submitted ");
-				$("#submit-startgg-set").append('<i class="fa-solid fa-thumbs-up"></i>')
-				setTimeout(function () {
-					$("#submit-startgg-set").css("background-color", "#FFF");
-					$("#submit-startgg-set").css("border-bottom", "3px solid #AAA");
-					$("#submit-startgg-set").text("Submit start.gg");
-				}, 2000);
-			}
-
-		})
 }
 
 // Fields Find set reads of each set

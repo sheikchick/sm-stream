@@ -141,6 +141,55 @@
 	text-transform: uppercase;
 }
 
+/* What Slippi games count towards (updateModeBadge, match.js): quiet when it's
+   this page, a warning when it's the other one (its Update hasn't been pressed) */
+.mode-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	padding: 2px 8px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+}
+
+/* Clicking it makes this page the one Slippi games count towards (claimMode, match.js).
+   pointer-events: the strip's header turns them off on wide screens */
+.mode-badge.is-other {
+	border-color: var(--warn-strong);
+	background-color: var(--warn);
+	color: var(--text-on-status);
+	cursor: pointer;
+	pointer-events: auto;
+	transition: filter var(--ease);
+}
+
+.mode-badge.is-other:hover,
+.mode-badge.is-other:focus-visible {
+	filter: brightness(1.1);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.mode-badge[data-state="err"] {
+	border-color: var(--err-strong);
+	background-color: var(--err);
+}
+
+/* The Slippi logo, in the badge's text colour */
+.mode-badge__icon {
+	width: 1.4em;
+	height: 1em;
+	background-color: currentColor;
+	-webkit-mask: url("../static/img/slippi.svg") center / contain no-repeat;
+	mask: url("../static/img/slippi.svg") center / contain no-repeat;
+}
+
 /* updateOutputBadge (overlay.js) sets data-output from OBS: a pulsing dot
    while streaming, a camera while only recording, nothing otherwise */
 .live-dot,

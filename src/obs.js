@@ -144,8 +144,10 @@ exports.changeScene = (() => {
     const setCurrentProgramScene = 'SetCurrentProgramScene';
     return async (sceneName) => {
         if (config["OBS"]["Scenes"]["Auto-swap scenes"] === "true") {
+            // A crews game ignores the Melee page's handwarmers and Friendlies settings
+            const crews = global.gameMode === "crews";
             readData(MELEE).then((info) => {
-                if (!info.isHandwarmers && (info.round !== "Friendlies" || config["OBS"]["Scenes"]["Swap scenes on friendlies"] === "true")) {
+                if (crews || (!info.isHandwarmers && (info.round !== "Friendlies" || config["OBS"]["Scenes"]["Swap scenes on friendlies"] === "true"))) {
                     return obs?.call(setCurrentProgramScene, { sceneName })
                         .then(() => {
                             logging.log(`Changed scene to ${sceneName}.`);

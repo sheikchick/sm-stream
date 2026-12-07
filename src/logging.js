@@ -50,12 +50,16 @@ exports.debug = function (str) {
     }
 }
 
+// log.txt can't be written (locked, read-only folder): the line is already on the console. Never
+// let this reject, or server.js's unhandledRejection handler would log it, fail again, and loop.
+const ignore = () => { };
+
 exports.output = function (str, tag) {
-    appendFile(this.LOGFILE, `[${currentTime()}] ${tag ? tag.toUpperCase() : "INFO"}: ${str}\r\n`)
+    appendFile(this.LOGFILE, `[${currentTime()}] ${tag ? tag.toUpperCase() : "INFO"}: ${str}\r\n`).catch(ignore)
 }
 
 exports.outputError = function (str) {
-    appendFile(this.LOGFILE, `[${currentTime()}] ERROR: ${str}\r\n`)
+    appendFile(this.LOGFILE, `[${currentTime()}] ERROR: ${str}\r\n`).catch(ignore)
 }
 
 exports.outputErrorVerbose = function (str) {
