@@ -1,4 +1,5 @@
 const fs = require("fs/promises");
+const path = require("path");
 const logging = require("./logging.js");
 const { loadObs } = require("./obs.js");
 const { watch } = require("./slpwatch.js");
@@ -55,7 +56,15 @@ const migrateOutput = (config) => {
     config["OBS"] = Object.fromEntries(entries);
 };
 
-exports.read = (onConfigRead) => fs.readFile(configPath)
+/** Read config.json, creating it from the bundled defaults if it doesn't exist (it isn't tracked in git) */
+const readOrCreate = () => fs.readFile(configPath).catch(async (e) => {
+    if (e.code !== "ENOENT") throw e;
+    await fs.copyFile(path.join(__dirname, "config.default.json"), configPath);
+    logging.log("No config.json found - created one with the default settings");
+    return fs.readFile(configPath);
+});
+
+exports.read = (onConfigRead) => readOrCreate()
     .then(async (f) => {
         global.config = JSON.parse(f);
         if (migrate(global.config)) {

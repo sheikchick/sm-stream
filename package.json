@@ -15,14 +15,14 @@
       "./static/img/**/*"
     ],
     "targets": [
-      "node24-win-x64"
+      "node22-win-x64"
     ],
     "outputPath": "dist"
   },
   "scripts": {
     "start": "node src/server.js",
     "preview": "node scripts/preview.js",
-    "package": "pkg .",
+    "package": "pkg . --compress Brotli",
     "schema": "node scripts/fetchSchema.js"
   },
   "repository": {
