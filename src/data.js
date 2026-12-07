@@ -382,7 +382,9 @@ exports.fixMeleeJSON = (info) => {
 
 exports.CREW_MIN = 3;
 exports.CREW_MAX = 20;
-const CREW_STOCKS = 4;
+// Max stocks: what each member starts with, and the most a member can have (Slippi or the page can't go past it)
+exports.CREW_STOCKS_MIN = 2;
+exports.CREW_STOCKS_MAX = 4;
 
 const crewMember = (port, stocks) => ({
     "slug": "",
@@ -405,11 +407,13 @@ const stockCount = (value, fallback) => {
 /**
  * Normalise crews.json. Each crew's players list holds its main members (CREW_MIN to CREW_MAX of them,
  * the same number in both crews) followed by its reserves. A main member with 0 stocks is eliminated. `score` is always recomputed as
- * the crew's stocks left, and `active` always points at a main member.
+ * the crew's stocks left, and `active` always points at a main member. `stocksPerPlayer` is the Max stocks setting
+ * (CREW_STOCKS_MIN to CREW_STOCKS_MAX, shared by both crews) and no member, main or reserve, has more stocks than it.
  * New member fields go in crewMember(), new top-level fields below.
  */
 exports.fixCrewsJSON = (info) => {
-    const stocksPerPlayer = Math.max(stockCount(info?.stocksPerPlayer, CREW_STOCKS), 1);
+    const stocksPerPlayer = Math.min(Math.max(stockCount(info?.stocksPerPlayer, this.CREW_STOCKS_MAX), this.CREW_STOCKS_MIN),
+        this.CREW_STOCKS_MAX);
     const mainCount = (crew) => Array.isArray(crew?.players)
         ? Math.min(crew.players.filter((p) => p && typeof p === "object" && p.reserve !== true).length, this.CREW_MAX)
         : 0;
@@ -425,7 +429,7 @@ exports.fixCrewsJSON = (info) => {
                     member[field] = String(member[field] ?? "");
                 }
                 member.port = Number(member.port) || port;
-                member.stocks = stockCount(member.stocks, stocksPerPlayer);
+                member.stocks = Math.min(stockCount(member.stocks, stocksPerPlayer), stocksPerPlayer);
                 member.reserve = member.reserve === true;
                 return member;
             });

@@ -47,6 +47,17 @@
 	<section class="panel" aria-labelledby="crews-title">
 		<header class="panel__head">
 			<h2 class="panel__title" id="crews-title"><i class="fa-solid fa-people-group"></i>Crews</h2>
+			<div class="crew-size"
+				title="Stocks each crew member starts with, for both crews. Nobody can have more, even if Slippi reports a game with more stocks">
+				<span class="crew-size__label">Max stocks</span>
+				<div class="crew-size__stepper" role="group" aria-label="Max stocks, for both crews">
+					<button type="button" id="max-stocks-down" class="crew-size__step" onclick="changeMaxStocks(-1)"
+						aria-label="One stock fewer at most">−</button>
+					<span id="stocks-per-player" class="crew-size__value" aria-live="polite"></span>
+					<button type="button" id="max-stocks-up" class="crew-size__step" onclick="changeMaxStocks(1)"
+						aria-label="One stock more at most">+</button>
+				</div>
+			</div>
 			<div class="crew-size" title="Both crews always play with the same number of members">
 				<span class="crew-size__label">Crew size</span>
 				<div class="crew-size__stepper" role="group" aria-label="Crew size, for both crews">
@@ -94,7 +105,7 @@
 						<div class="stepper" role="group" aria-label="Crew 1: stocks left for the player playing now">
 							<button type="button" class="stepper__btn" onclick="changeActiveStocks(1, -1)"
 								aria-label="One stock fewer">−</button>
-							<input type="number" id="p1-stocks-change" class="score change" min="0" max="99" inputmode="numeric"
+							<input type="number" id="p1-stocks-change" class="score change" min="0" max="4" inputmode="numeric"
 								aria-label="Stocks left">
 							<button type="button" class="stepper__btn" onclick="changeActiveStocks(1, 1)"
 								aria-label="One stock more">+</button>
@@ -157,7 +168,7 @@
 						<div class="stepper" role="group" aria-label="Crew 2: stocks left for the player playing now">
 							<button type="button" class="stepper__btn" onclick="changeActiveStocks(2, -1)"
 								aria-label="One stock fewer">−</button>
-							<input type="number" id="p2-stocks-change" class="score change" min="0" max="99" inputmode="numeric"
+							<input type="number" id="p2-stocks-change" class="score change" min="0" max="4" inputmode="numeric"
 								aria-label="Stocks left">
 							<button type="button" class="stepper__btn" onclick="changeActiveStocks(2, 1)"
 								aria-label="One stock more">+</button>
@@ -231,11 +242,6 @@
 			<label class="field">
 				<span class="field__label">Round</span>
 				<input type="text" id="round-change" placeholder="Round">
-			</label>
-			<label class="field">
-				<span class="field__label">Stocks per player</span>
-				<input type="number" id="stocks-per-player" min="1" max="99" inputmode="numeric"
-					title="Stocks each crew member starts with (used by Reset stocks, new members and start.gg sets)">
 			</label>
 		</div>
 	</section>

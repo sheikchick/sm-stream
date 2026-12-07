@@ -471,7 +471,8 @@ const crewsGameEnd = async (game, settings, teams) => {
             const member = crewMain(team)[team.active];
             const left = playersLatestFrame[teams[n][0].playerIndex]?.post?.stocksRemaining;
             if (Number.isFinite(left)) {
-                member.stocks = Math.min(member.stocks, left);
+                // Never more than before, nor than Max stocks (a 4-stock game played in a 3-stock crew battle)
+                member.stocks = Math.min(member.stocks, left, info.stocksPerPlayer);
             }
         });
         return info;

@@ -29,6 +29,10 @@
 	margin-left: auto;
 }
 
+.crew-size + .crew-size {
+	margin-left: var(--space-4);
+}
+
 .crew-size__label {
 	color: var(--muted);
 	font-size: var(--fs-xs);
