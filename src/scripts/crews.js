@@ -17,7 +17,6 @@
 const GAME = "melee"
 const CREW_MIN = 3
 const CREW_MAX = 20
-const MAX_PIPS = 8
 const MEMBER_FIELDS = ["slug", "name", "prefix", "pronouns", "country", "character", "colour", "stocks"]
 
 // The data as last saved / polled (server shape); match.js reads info.tournament for clips
@@ -58,11 +57,15 @@ $(document).ready(function () {
 
 const clone = (value) => JSON.parse(JSON.stringify(value))
 
-const stocksPerPlayer = () => clampStocks($("#stocks-per-player").val(), info?.stocksPerPlayer || 4) || 1
+/** Max stocks: what each member starts with and the most any member can have, for both crews (2-4, as the server keeps it) */
+const stocksPerPlayer = () => {
+	const n = parseInt($("#stocks-per-player").text())
+	return Number.isFinite(n) ? Math.min(Math.max(n, 2), 4) : info?.stocksPerPlayer || 4
+}
 
 function clampStocks(value, fallback = 0) {
 	const n = parseInt(value)
-	return Number.isFinite(n) ? Math.min(Math.max(n, 0), 99) : fallback
+	return Number.isFinite(n) ? Math.min(Math.max(n, 0), stocksPerPlayer()) : fallback
 }
 
 function blankMember(n, stocks = stocksPerPlayer()) {
@@ -128,7 +131,8 @@ function loadInitialChanges() {
 			crews = clone(savedCrews)
 			$("#round-change").val(data.round)
 			$("#tournament-change").val(data.tournament)
-			$("#stocks-per-player").val(data.stocksPerPlayer)
+			$("#stocks-per-player").text(data.stocksPerPlayer)
+			$("#p1-stocks-change, #p2-stocks-change").attr("max", data.stocksPerPlayer)
 			for (const c of [0, 1]) {
 				$(`#caster${c + 1}-name`).val(data.casters[c].name)
 				$(`#caster${c + 1}-pronouns`).val(data.casters[c].pronouns)
@@ -346,7 +350,7 @@ function memberRow(n, i, member, reserve) {
 		$row.append(`<span class="member__out">Out</span>`)
 		$row.append(`<div class="member__stocks" role="group" aria-label="Stocks left">
 			<button type="button" class="member__step" data-step="-1" aria-label="One stock fewer">−</button>
-			<input type="number" min="0" max="99" inputmode="numeric" data-field="stocks" aria-label="Stocks left">
+			<input type="number" min="0" inputmode="numeric" data-field="stocks" aria-label="Stocks left">
 			<button type="button" class="member__step" data-step="1" aria-label="One stock more">+</button>
 		</div>`)
 		// A member's place stays (the crew size is shared), so they can only step down to the reserves
@@ -387,20 +391,18 @@ function updateRow($row, member) {
 		"aria-pressed": active ? "true" : "false",
 		title: active ? "Playing now" : "Make this the player playing now"
 	})
-	const $stocks = $row.find("input[data-field='stocks']")
+	const $stocks = $row.find("input[data-field='stocks']").attr("max", stocksPerPlayer())
 	if (!$stocks.is(":focus") && $stocks.val() !== String(member.stocks)) {
 		$stocks.val(member.stocks)
 	}
-	// One stock icon per stock, lost ones faded; too many to show past MAX_PIPS
-	const total = Math.max(stocksPerPlayer(), member.stocks)
+	// One stock icon per stock, lost ones faded
+	const total = stocksPerPlayer()
 	const pipsKey = `${src}|${member.stocks}|${total}`
 	const $pips = $row.find(".member__pips")
 	if ($pips.attr("data-key") !== pipsKey) {
 		$pips.attr("data-key", pipsKey).empty()
-		if (total <= MAX_PIPS) {
-			for (let s = 0; s < total; s++) {
-				$pips.append($(`<img alt="">`).attr("src", src).toggleClass("is-lost", s >= member.stocks))
-			}
+		for (let s = 0; s < total; s++) {
+			$pips.append($(`<img alt="">`).attr("src", src).toggleClass("is-lost", s >= member.stocks))
 		}
 	}
 }
@@ -474,6 +476,9 @@ function refresh() {
 	$("#crew-size").text(size).toggleClass("is-dirty", size !== Math.max(savedCrews[1].main.length, savedCrews[2].main.length))
 	$("#crew-size-down").prop("disabled", size <= CREW_MIN)
 		.attr("title", size <= CREW_MIN ? `A crew needs at least ${CREW_MIN} members` : "One member fewer in both crews")
+	const maxStocks = stocksPerPlayer()
+	$("#max-stocks-down").prop("disabled", maxStocks <= 2)
+	$("#max-stocks-up").prop("disabled", maxStocks >= 4)
 	$("#crew-size-up").prop("disabled", size >= CREW_MAX)
 		.attr("title", size >= CREW_MAX ? `A crew has at most ${CREW_MAX} members` : "One member more in both crews")
 	renderSeats()
@@ -775,6 +780,24 @@ function swapCrews() {
 	}
 	startggSwapped = !startggSwapped
 	renderAll()
+}
+
+/**
+ * Max stocks changed. Stepping up gives every member still in (stocks above 0) the added stocks;
+ * stepping down leaves nobody with more than the new maximum.
+ */
+function changeMaxStocks(delta) {
+	readEditors()
+	const before = stocksPerPlayer()
+	$("#stocks-per-player").text(Math.min(Math.max(before + delta, 2), 4))
+	const max = stocksPerPlayer()
+	for (const n of [1, 2]) {
+		for (const member of [...crews[n].main, ...crews[n].reserves]) {
+			member.stocks = member.stocks > 0 ? Math.min(member.stocks + Math.max(max - before, 0), max) : 0
+		}
+		$(`#p${n}-stocks-change`).attr("max", max).val(activeMember(n).stocks)
+	}
+	refresh()
 }
 
 function resetStocks() {
