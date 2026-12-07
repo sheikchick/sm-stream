@@ -5,7 +5,6 @@ const {charactersByName, characterRandom} = require("./slptools.js");
 const sagaDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'saga_icons');
 const cssDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'css_icons');
 const cspDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'csp_icons');
-const vsDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'vs_icons');
 const stockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'stock_icons');
 const feteStockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'fete_icons');
 
@@ -37,16 +36,4 @@ exports.getStock = (characterName, colour) => {
 exports.getFeteStock = (characterName, colour) => {
     const {character, colours, stock} = this.getCharacterByName(characterName);
     return path.join(feteStockDir, `${stock || path.join(character, getColourSafe(colours, colour))}.png`);
-};
-
-exports.getVs = (characterName, colour, side) => {
-    const character = charactersByName[characterName];
-
-    return character
-        ? path.join(
-            vsDir,
-            character.character,
-            `${getColourSafe(character.colours, colour)}-${sides[Math.max(0, sides.indexOf(side))]}.png`
-        )
-        : _getCsp(characterRandom, colour);
 };
