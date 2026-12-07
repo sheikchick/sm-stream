@@ -18,7 +18,7 @@ A local Node.js/Express app for running Super Smash Bros. Melee tournament strea
 
 - `npm install` then `npm start` (runs `node src/server.js`); UI at `http://127.0.0.1:5000` (port from `config.json` → `Web.Port`).
 - `npm run preview` starts a second copy at `http://127.0.0.1:5001` (`PORT` overrides) for checking page changes while the live app runs. It runs from `.preview/` (gitignored), which gets a fresh copy of `config.json` and `data/` on every start, so its saves never reach the live data or overlays. It skips OBS, the Slippi watcher and remote access, and re-reads partials on each page load, so template edits show on refresh. Use it to check UI changes; don't restart the user's live server.
-- `npm run package` builds a standalone Windows exe into `dist/` via `@yao-pkg/pkg` (install globally: `npm install -g @yao-pkg/pkg`). The exe must sit next to `config.json` and `data/`.
+- `npm run package` builds a standalone Windows exe into `dist/` via `@yao-pkg/pkg` (install globally: `npm install -g @yao-pkg/pkg`). The exe must sit next to `config.json`, `data/` and `tournaments/` (overlays are read from disk, not bundled). Bundled assets are listed in `package.json` → `pkg.assets`: add any new folder that `src/` serves from `__dirname`.
 - No test suite, linter, or build step for front-end code. `src/test.js` is a scratch script, not tests.
 - Requires ffmpeg on PATH (or `ffmpeg Path` set in config) for clips/VODs.
 - `npm run schema` re-fetches the start.gg GraphQL schema into `docs/startgg-schema.graphql` (`scripts/fetchSchema.js`, a dev tool kept out of `src/` so `npm run package` doesn't bundle it; needs a start.gg API key in `config.json`).

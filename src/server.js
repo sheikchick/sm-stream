@@ -260,9 +260,11 @@ function guiData(data) {
 
 }
 
-// endpoints for overlays in /views/overlay
-
-const overlayDir = path.join(__dirname, '..', 'tournaments');
+// endpoints for overlays in /tournaments
+// The packaged exe reads them from the folder it runs in: they are too big to bundle and change per event.
+const overlayDir = process.pkg
+    ? path.join(process.cwd(), 'tournaments')
+    : path.join(__dirname, '..', 'tournaments');
 fs.readdir(overlayDir, {withFileTypes: true}).then((overlays) => {
     const html = '.html'
     overlays

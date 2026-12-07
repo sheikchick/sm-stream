@@ -9,11 +9,6 @@ const vsDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'vs_icons');
 const stockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'stock_icons');
 const feteStockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'fete_icons');
 
-const pmDir = path.join(__dirname, '..', 'static', 'img', 'pm');
-
-const overlayDir = path.join(__dirname, '..', 'static', 'img', 'overlay');
-
-
 const sides = ['p1', 'p2'];
 
 const getColourSafe = (colours, colour) => colours[Math.max(0, colours.indexOf(colour))];
@@ -34,10 +29,10 @@ exports.getCss = (characterName) => {
 
 exports.getCsp = (characterName, colour) => _getCsp(this.getCharacterByName(characterName), colour);
 
-exports.getStock = (characterName, colour, overlay) => {
+exports.getStock = (characterName, colour) => {
     const {character, colours, stock} = this.getCharacterByName(characterName);
     return path.join(
-        ...(overlay ? [overlayDir, overlay, 'stock_icons'] : [stockDir]),
+        ...([stockDir]),
         `${stock || path.join(character, getColourSafe(colours, colour))}.png`
     );
 };
