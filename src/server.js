@@ -265,30 +265,24 @@ function guiData(data) {
 const overlayDir = process.pkg
     ? path.join(process.cwd(), 'tournaments')
     : path.join(__dirname, '..', 'tournaments');
-fs.readdir(overlayDir, {withFileTypes: true}).then((overlays) => {
-    const html = '.html'
-    overlays
-        .filter((f) => f.isDirectory())
-        .forEach(({name}) => {
-            const currentOverlay = `overlay/${name}`;
-            const currentDir = path.join(overlayDir, name);
-            fs.readdir(currentDir, {withFileTypes: true}).then((f) => {
-                f
-                    .filter((f) => f.isFile() && f.name.endsWith(html))
-                    .forEach((f) => {
-                        const name = f.name.replace(html, '');
-                        const filePath = path.join(currentDir, f.name);
-                        app.get(`/${currentOverlay}/${name}`, (req, res) => {
-                            res.sendFile(filePath);
-                        });
-                    });
-                
-                const static = f.find((f) => f.isDirectory() && f.name === 'static');
-                if (static) {
-                    app.use(`/${currentOverlay}/static`, express.static(path.join(currentDir, static.name)));
-                }
-            });
-})});
+// End users add their own overlays, so make sure the folder is there for them
+fs.mkdir(overlayDir, { recursive: true })
+    .catch((e) => logging.error(`Could not create the overlay folder ${overlayDir} - ${e}`));
+
+// Looked up on each request, so overlays added while the app runs work without a restart.
+// sendFile's root refuses paths that climb out of the overlay folder.
+const sendOverlayFile = (file, res) => res.sendFile(file, { root: overlayDir }, (error) => {
+    if (error && !res.headersSent) res.sendStatus(error.status || 404);
+});
+// tournaments/<name>/<file>.html at /overlay/<name>/<file>
+app.get("/overlay/:name/:file", (req, res) => {
+    if (path.extname(req.params.file)) return res.sendStatus(404);
+    sendOverlayFile(`${req.params.name}/${req.params.file}.html`, res);
+});
+// tournaments/<name>/static/** at /overlay/<name>/static/**
+app.get("/overlay/:name/static/*", (req, res) => {
+    sendOverlayFile(`${req.params.name}/static/${req.params[0]}`, res);
+});
 
 // endpoints for data in /data/json
 
