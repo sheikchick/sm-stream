@@ -8,7 +8,6 @@ const cspDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'csp_icons')
 const stockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'stock_icons');
 const feteStockDir = path.join(__dirname, '..', 'static', 'img', 'melee', 'fete_icons');
 
-const sides = ['p1', 'p2'];
 
 const getColourSafe = (colours, colour) => colours[Math.max(0, colours.indexOf(colour))];
 const _getCsp = ({character, colours}, colour) =>

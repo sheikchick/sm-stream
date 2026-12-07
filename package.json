@@ -1,6 +1,6 @@
 {
   "name": "sm_stream_application",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "description": "automatic melee stream application using slippi, with startgg integration",
   "main": "src/server.js",
   "bin": "src/server.js",
@@ -22,7 +22,7 @@
   "scripts": {
     "start": "node src/server.js",
     "preview": "node scripts/preview.js",
-    "package": "pkg . --compress Brotli",
+    "package": "node scripts/package.js",
     "schema": "node scripts/fetchSchema.js"
   },
   "repository": {
@@ -53,6 +53,8 @@
     "sqlite3@6.0.1": true
   },
   "devDependencies": {
-    "graphql": "^17.1.0"
+    "@yao-pkg/pkg": "^6.26.3",
+    "graphql": "^17.1.0",
+    "rcedit": "^5.0.2"
   }
 }
