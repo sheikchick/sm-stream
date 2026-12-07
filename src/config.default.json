@@ -1,7 +1,7 @@
 {
     "Web": {
         "Port": "5000",
-        "Hide 'Swap All'": "false"
+        "Remote password": ""
     },
     "Slippi": {
         "Directory": "",
@@ -21,10 +21,11 @@
             "Game end scene": "End of Game",
             "Set end scene": "End of Set"
         },
-        "Clip Length": "30",
-        "VODs": {
-            "Auto-record": "false",
-            "Output path": ""
+        "Output": {
+            "Output path": "",
+            "Auto-output VODs": "false",
+            "Auto-output clips": "true",
+            "Clip Length": "30"
         },
         "ffmpeg Path": ""
     },

@@ -17,7 +17,10 @@ const dir = path.join(root, ".preview");
 
 fs.rmSync(dir, { recursive: true, force: true });
 fs.mkdirSync(dir);
-fs.cpSync(path.join(root, "config.json"), path.join(dir, "config.json"));
+// Without one the preview server creates it from src/config.default.json
+if (fs.existsSync(path.join(root, "config.json"))) {
+    fs.cpSync(path.join(root, "config.json"), path.join(dir, "config.json"));
+}
 // Keep modification times: Set History lists tournaments by when their file last changed
 fs.cpSync(path.join(root, "data"), path.join(dir, "data"), { recursive: true, preserveTimestamps: true });
 
