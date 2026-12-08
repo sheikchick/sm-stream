@@ -23,7 +23,7 @@
             "Password": ""
         },
         "Scenes": {
-            "Auto-swap Scenes": "true",
+            "Auto-swap scenes": "true",
             "Swap scenes on friendlies": "false",
             "Game scene": "Game",
             "Game end scene": "End of Game",

@@ -20,6 +20,14 @@ const insertAfter = (obj, afterKey, key, value) => {
     return Object.fromEntries(entries);
 };
 
+/** Rename `from` to `to` in place (the settings page keeps key order); a value already under `to` wins */
+const renameKey = (obj, from, to) => {
+    if (!(from in obj)) return obj;
+    return Object.fromEntries(Object.entries(obj)
+        .filter(([k]) => !(k === to && from in obj))
+        .map(([k, v]) => k === from ? [to, obj[to] ?? v] : [k, v]));
+};
+
 /** Bring an older config.json up to date. Returns true if anything changed. */
 const migrate = (config) => {
     const before = JSON.stringify(config);
@@ -29,6 +37,8 @@ const migrate = (config) => {
     if (config?.["Web"]) delete config["Web"]["Hide 'Swap All'"];
     migrateOutput(config);
     migrateSlippi(config);
+    // Was "Auto-swap Scenes", which obs.js never matched, so scenes were never swapped
+    if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = renameKey(config["OBS"]["Scenes"], "Auto-swap Scenes", "Auto-swap scenes");
     return JSON.stringify(config) !== before;
 };
 
