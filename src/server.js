@@ -6,8 +6,6 @@ const hbs = require("hbs");
 const path = require("path");
 const fs = require("fs/promises");
 
-//const { Ports } = require('@slippi/slippi-js')
-
 const logging = require("./logging.js");
 const auth = require("./auth.js");
 const serverConfig = require("./config.js");
@@ -18,17 +16,13 @@ const charInfo = require("./charinfo.js");
 const startgg = require("./startgg.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
-const { watch } = require("./slpwatch.js");
 const { checkSetStart, test, loadCurrentSet } = require("./slpprocess.js");
-//const realtime = require("./realtime.js")
 //const { recordReplays } = require("./recordreplays.js");
 
 let server;
 
 global.app = express();
 global.config;
-global.livestream;
-global.realtime;
 
 // Preview mode (`npm run preview`, see scripts/preview.js): a second copy of the app for checking
 // page changes next to the live one. It doesn't connect to OBS (server or browser), doesn't watch
@@ -601,10 +595,8 @@ async function startApp() {
         logging.log("Web application listening on port " + config.Web.Port)
         auth.logRemoteAccess(config.Web.Port)
     });
-    //file read (watch() also checks the directory against Slippi Launcher's settings)
-    watch(config['Slippi']['Directory'], true);
-    //realtime
-    //realtime.start("127.0.0.1", Ports.DEFAULT);
+    // The replay folder, or a live connection when Slippi's "Realtime" setting is on
+    serverConfig.startSlippi();
 
 }
 

@@ -489,12 +489,12 @@ const crewsGameEnd = async (game, settings, teams) => {
 
 /**
  * Executed on game start
- * @param {*} path  Path to the .slp file
+ * @param {string|SlippiGame} source  Path to the .slp file, or the game so far from a live connection (realtime.js)
  * @returns         Write output to melee.json; resolves to null if the file does not contain
  *                  the game-start block yet (Slippi is still writing it)
  */
-exports.gameStart = async (path) => {
-    const game = new SlippiGame(path, { processOnTheFly: true });
+exports.gameStart = async (source) => {
+    const game = typeof source === "string" ? new SlippiGame(source, { processOnTheFly: true }) : source;
     const settings = game.getSettings();
     if (!settings?.players?.length) {
         return null;
