@@ -141,10 +141,10 @@
 	text-transform: uppercase;
 }
 
-/* What Slippi games count towards (updateModeBadge, match.js): quiet when it's
-   this page, a warning when it's the other one (its Update hasn't been pressed) */
+/* What Slippi games count towards (updateModeBadge, match.js): only shown, as a
+   warning, when it's the other page (this page's Update hasn't been pressed) */
 .mode-badge {
-	display: inline-flex;
+	display: none;
 	align-items: center;
 	gap: 6px;
 	flex: none;
@@ -161,6 +161,7 @@
 /* Clicking it makes this page the one Slippi games count towards (claimMode, match.js).
    pointer-events: the strip's header turns them off on wide screens */
 .mode-badge.is-other {
+	display: inline-flex;
 	border-color: var(--warn-strong);
 	background-color: var(--warn);
 	color: var(--text-on-status);
@@ -188,6 +189,67 @@
 	background-color: currentColor;
 	-webkit-mask: url("../static/img/slippi.svg") center / contain no-repeat;
 	mask: url("../static/img/slippi.svg") center / contain no-repeat;
+}
+
+/* Marks the game being played as handwarmers (updateGameStatus / toggleHandwarmers, match.js):
+   quiet during a game, a warning once marked. pointer-events: as the mode badge */
+.hw-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	padding: 2px 8px;
+	border: 1px dashed var(--border);
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	cursor: pointer;
+	pointer-events: auto;
+	transition: filter var(--ease), color var(--ease), border-color var(--ease);
+}
+
+.hw-badge[hidden] {
+	display: none;
+}
+
+.hw-badge:hover,
+.hw-badge:focus-visible {
+	border-color: var(--warn-strong);
+	color: var(--text);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.hw-badge.is-marked {
+	border-style: solid;
+	border-color: var(--warn-strong);
+	background-color: var(--warn);
+	color: var(--text-on-status);
+}
+
+.hw-badge.is-marked:hover,
+.hw-badge.is-marked:focus-visible {
+	color: var(--text-on-status);
+	filter: brightness(1.1);
+}
+
+.hw-badge[data-state="err"] {
+	border-color: var(--err-strong);
+	background-color: var(--err);
+	color: var(--text-on-status);
+}
+
+/* A handwarmers game counts for nothing: the strip says so at a glance */
+.live-strip[data-handwarmers] {
+	border-color: var(--warn-strong);
+	box-shadow: 0 0 0 1px var(--warn-strong), var(--shadow);
+}
+
+.live-strip[data-handwarmers] .live-score {
+	opacity: 0.4;
 }
 
 /* updateOutputBadge (overlay.js) sets data-output from OBS: a pulsing dot
@@ -972,6 +1034,11 @@ input.name {
 
 	.live-strip__chevron {
 		display: inline-block;
+	}
+
+	/* Folded: just the mitten, to leave room for the summary (its title and aria-label still say what it is) */
+	.live-strip.is-collapsed .hw-badge__text {
+		display: none;
 	}
 
 	.live-strip.is-collapsed .live-strip__body {

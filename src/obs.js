@@ -136,26 +136,33 @@ const unloadObs = async () => {
 };
 
 /**
- * change obs scene using obs-websocket.
- * @param {string} scene 
- * @returns {Promise} resolves to a boolean indicating whether scene was changed.
+ * change obs scene using obs-websocket, if "Auto-swap scenes" is on.
+ * A handwarmers game (global.handwarmers) gets no automatic swaps, except the ones from marking or
+ * unmarking it (`handwarmersSwap`), which need "Swap scenes on handwarmers" as well.
+ * @param {string} sceneName
+ * @param {{ handwarmersSwap?: boolean }} [options]
  */
 exports.changeScene = (() => {
     const setCurrentProgramScene = 'SetCurrentProgramScene';
-    return async (sceneName) => {
-        if (config["OBS"]["Scenes"]["Auto-swap scenes"] === "true") {
-            // A crews game ignores the Melee page's handwarmers and Friendlies settings
-            const crews = global.gameMode === "crews";
-            readData(MELEE).then((info) => {
-                if (crews || (!info.isHandwarmers && (info.round !== "Friendlies" || config["OBS"]["Scenes"]["Swap scenes on friendlies"] === "true"))) {
-                    return obs?.call(setCurrentProgramScene, { sceneName })
-                        .then(() => {
-                            logging.log(`Changed scene to ${sceneName}.`);
-                        }).catch(() => {
-                        });
-                }
-            });
+    return async (sceneName, { handwarmersSwap = false } = {}) => {
+        const scenes = config["OBS"]["Scenes"];
+        if (scenes["Auto-swap scenes"] !== "true") {
+            return;
         }
+        if (handwarmersSwap ? scenes["Swap scenes on handwarmers"] !== "true" : global.handwarmers) {
+            return;
+        }
+        // A crews game ignores the Melee page's Friendlies setting
+        const crews = global.gameMode === "crews";
+        readData(MELEE).then((info) => {
+            if (crews || info.round !== "Friendlies" || scenes["Swap scenes on friendlies"] === "true") {
+                return obs?.call(setCurrentProgramScene, { sceneName })
+                    .then(() => {
+                        logging.log(`Changed scene to ${sceneName}.`);
+                    }).catch(() => {
+                    });
+            }
+        });
     }
 })();
 

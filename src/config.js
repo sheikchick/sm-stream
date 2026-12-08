@@ -39,6 +39,8 @@ const migrate = (config) => {
     migrateSlippi(config);
     // Was "Auto-swap Scenes", which obs.js never matched, so scenes were never swapped
     if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = renameKey(config["OBS"]["Scenes"], "Auto-swap Scenes", "Auto-swap scenes");
+    // Marking a game as handwarmers (or unmarking it) swaps to the Game end (or Game) scene
+    if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = insertAfter(config["OBS"]["Scenes"], "Swap scenes on friendlies", "Swap scenes on handwarmers", "true");
     return JSON.stringify(config) !== before;
 };
 

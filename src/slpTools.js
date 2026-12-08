@@ -2,7 +2,8 @@ const { SlippiGame } = require("@slippi/slippi-js");
 const logging = require("./logging");
 
 /**
- * Check if a given Melee game is deemed a valid game, or a handwarmer/has CPU players
+ * Check if a given Melee game counts: a 1v1 or 2v2 without CPU players, long enough and with enough
+ * damage dealt (games marked as handwarmers on the pages are dropped before this, see slpprocess.gameEnd)
  * @returns {Boolean}
  */
 exports.isValidGame = (() => {

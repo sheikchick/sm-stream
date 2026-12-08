@@ -139,7 +139,7 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
         .catch((e) => {
             // No crews.json or mode.json yet is normal: they read as their defaults until first saved
             if (e.code === "ENOENT" && (file === this.CREWS || file === this.MODE)) {
-                logging.debugLog(`No ${file} yet, using its defaults`)
+                file === this.CREWS && logging.debugLog(`No ${file} yet, using its defaults`)
             } else {
                 logging.error(`Failed to open ${file} - ${e}`)
             }
@@ -372,8 +372,7 @@ exports.fixMeleeJSON = (info) => {
         "round": info?.round || "",
         "tournament": info?.tournament || "",
         "isDoubles": info?.isDoubles || false,
-        "bestOf": info?.bestOf || 5,
-        "isHandwarmers": info?.isHandwarmers || false
+        "bestOf": info?.bestOf || 5
     }
     return newInfo;
 }

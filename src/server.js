@@ -16,7 +16,7 @@ const charInfo = require("./charinfo.js");
 const startgg = require("./startgg.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
-const { checkSetStart, test, loadCurrentSet } = require("./slpprocess.js");
+const { checkSetStart, test, loadCurrentSet, setHandwarmers } = require("./slpprocess.js");
 //const { recordReplays } = require("./recordreplays.js");
 
 let server;
@@ -30,6 +30,8 @@ global.config;
 global.preview = process.env.SM_STREAM_PREVIEW === "1";
 
 global.gameInProgress = false;
+// The game being played is handwarmers: not scored (see slpprocess.setHandwarmers)
+global.handwarmers = false;
 global.timecode = "";
 global.currentSet = [];
 
@@ -210,10 +212,26 @@ app.post("/update-crews", (req, res) => {
         });
 });
 
+// The game being played, for the Melee and Crews pages (and any overlay that wants it)
 app.all("/status", (req, res) => {
-    res.send({
-        "slpFolderStatus": ""
-    })
+    res.json({
+        gameInProgress: global.gameInProgress,
+        handwarmers: global.handwarmers,
+        gameMode: global.gameMode
+    });
+});
+
+// Mark the game being played as handwarmers (not scored or reported), or score it after all
+app.post("/handwarmers", (req, res) => {
+    const on = req.body?.handwarmers;
+    if (typeof on !== "boolean") {
+        return res.status(400).json({ error: "handwarmers must be true or false" });
+    }
+    if (on && !global.gameInProgress) {
+        return res.status(409).json({ error: "No game in progress", handwarmers: global.handwarmers });
+    }
+    setHandwarmers(on);
+    res.json({ handwarmers: global.handwarmers });
 });
 
 // Endpoints for files in /views/layouts

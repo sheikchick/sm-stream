@@ -83,6 +83,5 @@
     "round": "Grand Final",
     "tournament": "",
     "isDoubles": false,
-    "bestOf": 5,
-    "isHandwarmers": false
+    "bestOf": 5
 }

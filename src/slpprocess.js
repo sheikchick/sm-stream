@@ -366,6 +366,27 @@ exports.test = async (path) => {
     }
 }
 
+/**
+ * Mark the game being played as handwarmers, or score it after all. A handwarmer game changes no
+ * score, stocks or set and isn't reported; the mark lasts until the game ends (cleared in gameStart
+ * and gameEnd). With "Swap scenes on handwarmers", marking shows the Game end scene and unmarking
+ * a game still being played goes back to the Game scene.
+ * @param {boolean} on
+ */
+exports.setHandwarmers = (on) => {
+    if (global.handwarmers === on) {
+        return;
+    }
+    global.handwarmers = on;
+    logging.log(on ? "Game marked as handwarmers: not scored" : "Handwarmers mark removed: the game will be scored");
+    const scenes = config["OBS"]["Scenes"];
+    if (on) {
+        changeScene(scenes["Game end scene"], { handwarmersSwap: true });
+    } else if (global.gameInProgress) {
+        changeScene(scenes["Game scene"], { handwarmersSwap: true });
+    }
+};
+
 /* ---------- Crews mode: Slippi updates crews.json instead of the Melee set ---------- */
 
 // Crew 1 is the lower port, as team 1 is in Melee mode
@@ -445,7 +466,11 @@ const crewsGameMid = async (gameObj) => {
  * brought in when the next game starts. A quit-out (LRA+Start) works the same way: stocks lost
  * before it count, and one where no stock was lost changes nothing. No set, VOD or start.gg report.
  */
-const crewsGameEnd = async (game, settings, teams) => {
+const crewsGameEnd = async (game, settings, teams, handwarmers) => {
+    if (handwarmers) {
+        logging.log("Crews: handwarmers, stocks not changed.");
+        return;
+    }
     const debug = config["Slippi"]["Debug Mode"] === "true";
     const showScene = (scene) => {
         if (!slpTools.hasCPU(settings) || debug) {
@@ -503,6 +528,8 @@ exports.gameStart = async (source) => {
     // The game counts towards whichever page is in use now, to its end (see data.fixMode)
     const mode = global.mode;
     global.gameMode = mode;
+    // A handwarmers mark is for one game only
+    global.handwarmers = false;
 
     //Change scene to GameScene if game has been played for less than 10 seconds to avoid mismatched scenes when streaming Netplay
     if (game.getStats()?.playableFrameCount < 600) {
@@ -620,8 +647,16 @@ exports.gameMid = async (gameObj) => {
  */
 exports.gameEnd = async ({ game, settings, teams, mode }) => {
     global.gameInProgress = false;
+    // Marked as handwarmers on the Melee or Crews page while it was played (setHandwarmers)
+    const handwarmers = global.handwarmers;
+    global.handwarmers = false;
     if (mode === CREWS_MODE) {
-        return crewsGameEnd(game, settings, teams);
+        return crewsGameEnd(game, settings, teams, handwarmers);
+    }
+    // Not scored, not added to the set, no scene change (marking it already showed the Game end scene)
+    if (handwarmers) {
+        logging.log("Handwarmers: game not scored.");
+        return;
     }
     // Not scored: a game that isn't a 1v1 or 2v2 (even in Debug Mode, which only lets through
     // short, low-damage or LRA-Start games), or with Debug Mode off one isValidGame refuses

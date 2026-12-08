@@ -25,6 +25,7 @@
         "Scenes": {
             "Auto-swap scenes": "true",
             "Swap scenes on friendlies": "false",
+            "Swap scenes on handwarmers": "true",
             "Game scene": "Game",
             "Game end scene": "End of Game",
             "Set end scene": "End of Set"
