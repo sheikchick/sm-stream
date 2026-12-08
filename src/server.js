@@ -22,7 +22,6 @@ const { watch } = require("./slpwatch.js");
 const { checkSetStart, test, loadCurrentSet } = require("./slpprocess.js");
 //const realtime = require("./realtime.js")
 //const { recordReplays } = require("./recordreplays.js");
-//const { msToHHmmss } = require("./util.js")
 
 let server;
 
@@ -39,21 +38,23 @@ global.preview = process.env.SM_STREAM_PREVIEW === "1";
 global.gameInProgress = false;
 global.timecode = "";
 global.currentSet = [];
-// Which page is in use, "melee" or "crews" (mode.json, see data.fixMode), and the mode of the game
-// being played: a game keeps the mode it started in
-global.mode = MELEE_MODE;
+
+global.mode = MELEE_MODE; // Which page is in use, "melee" or "crews" (mode.json, see data.fixMode)
 global.gameMode = MELEE_MODE;
 
 const layoutsDir = path.join(__dirname, 'views/layouts');
+const partialsDir = path.join(__dirname, 'views/partials');
 
 app.set('views', layoutsDir);
 app.set('view engine', 'hbs');
-const partialsDir = path.join(__dirname, 'views/partials');
 hbs.registerPartials(partialsDir);
-// {{{json value}}}: a value as a JavaScript literal inside a page's <script>. {{value}} escapes it for
-// HTML instead, which inside a script mangles characters such as & " ' = (an OBS password with them
-// then fails). "<" is escaped too, so the value can't close the script tag.
+
+/** {{{json value}}}: a value as a JavaScript literal inside a page's <script>. {{value}} escapes it for
+  * HTML instead, which inside a script mangles characters such as & " ' = (an OBS password with them
+  * then fails). "<" is escaped too, so the value can't close the script tag.
+  */
 hbs.registerHelper("json", (value) => JSON.stringify(value ?? "").replace(/</g, "\\u003c"));
+
 if (preview) {
     // Partials are otherwise read once at startup: re-read them so template edits show on refresh
     app.disable('view cache');
@@ -230,8 +231,8 @@ fs.readdir(layoutsDir, { withFileTypes: true }).then((files) => {
         app.get(`/${layout}`, (req, res) => {
             switch (layout) {
                 case "melee":
-                    readData(MELEE).then((data) => { 
-                        res.render(layout, guiData(data)) 
+                    readData(MELEE).then((data) => {
+                        res.render(layout, guiData(data))
                     });
                     break;
                 case "crews":
@@ -261,25 +262,24 @@ function guiData(data) {
 }
 
 // endpoints for overlays in /tournaments
-// The packaged exe reads them from the folder it runs in: they are too big to bundle and change per event.
 const overlayDir = process.pkg
     ? path.join(process.cwd(), 'tournaments')
     : path.join(__dirname, '..', 'tournaments');
-// End users add their own overlays, so make sure the folder is there for them
+// make sure the folder is there for them
 fs.mkdir(overlayDir, { recursive: true })
     .catch((e) => logging.error(`Could not create the overlay folder ${overlayDir} - ${e}`));
 
-// Looked up on each request, so overlays added while the app runs work without a restart.
-// sendFile's root refuses paths that climb out of the overlay folder.
-const sendOverlayFile = (file, res) => res.sendFile(file, { root: overlayDir }, (error) => {
-    if (error && !res.headersSent) res.sendStatus(error.status || 404);
-});
-// tournaments/<name>/<file>.html at /overlay/<name>/<file>
+const sendOverlayFile = (file, res) => {
+    // sendFile's root refuses paths that climb out of the overlay folder.
+    res.sendFile(file, { root: overlayDir }, (error) => {
+        if (error && !res.headersSent) res.sendStatus(error.status || 404);
+    })
+};
+
 app.get("/overlay/:name/:file", (req, res) => {
     if (path.extname(req.params.file)) return res.sendStatus(404);
     sendOverlayFile(`${req.params.name}/${req.params.file}.html`, res);
 });
-// tournaments/<name>/static/** at /overlay/<name>/static/**
 app.get("/overlay/:name/static/*", (req, res) => {
     sendOverlayFile(`${req.params.name}/static/${req.params[0]}`, res);
 });
@@ -450,7 +450,6 @@ app.post("/saveFilter", (req, res) => {
 });
 
 
-
 /* TOURNAMENT SET DATA */
 
 app.get(`/tournaments/*`, (req, res) => {
@@ -485,7 +484,7 @@ app.post("/save-clip", async (req, res) => {
         logging.warn(`Clip not saved - ${e?.message ?? e}`);
         return res.sendStatus(500);
     }
-    // The vertical clip only exists if OBS also records into '<record directory>ertical'
+    // The vertical clip only exists if OBS also records into '<record directory>/vertical'
     try {
         await recordLive.saveClip("vertical", req.body.timecode, tournament, { optional: true });
         res.sendStatus(200);

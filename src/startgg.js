@@ -8,27 +8,19 @@ const GQL_TIMEOUT = 30000;
     Every start.gg request in the app goes through startggFetch: the server's own
     (auto-submit) and the browser's, which come in through the /startgg route.
     start.gg allows 80 requests in any rolling 60s per API key, so requests start
-    at least 800ms apart (at most 75 a minute). Don't switch to a per-minute
-    reservoir: the window is rolling, so a reservoir can fit 160 in 60s.
+    at least 800ms apart (at most 75 a minute).
 */
 const MIN_TIME = 800;
 const PAUSE_MS = 60000;         // start.gg sends no Retry-After; a full window clears our own requests
 const MAX_PAUSES = 3;           // a request fails after this many 429s
 const RETRY_DELAYS = [1000, 2000, 4000];
 
-// maxConcurrent keeps only a few requests waiting in a slot during a 429 pause,
-// so the queue's priorities still decide what goes first after it
 const limiter = new Bottleneck({ minTime: MIN_TIME, maxConcurrent: 4 });
 
-// Set by a 429: every request waits until then before it is sent
 let pausedUntil = 0;
-// When the last request was sent. The limiter spaces starts, but requests that
-// waited out a pause would all be sent together when it ends without this
 let lastSent = 0;
 
-// " (L)" after a Grand Final player's name marks the one who came from losers
-const LOSER_REGEX = /\(L\)\s*$/;
-// What the app reads of a set start.gg returns after a report
+const LOSER_REGEX = /\(L\)\s*$/; // " (L)"
 const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id name } }";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -199,7 +191,7 @@ exports.findGrandFinalReset = async (data, reportedSets) => {
     }
     const winnerName = (data.winner === 1 ? data.team1 : data.team2).names[0] || "";
     if (grandFinal && !LOSER_REGEX.test(winnerName)) {
-        return null; // the winners-side player won: no reset
+        return null; // no reset
     }
 
     for (const wait of RESET_LOOKUP_DELAYS) {
@@ -304,30 +296,26 @@ function constructGQLSet(data, startggSwapped) {
     return set
 }
 
+// A team's players in one game: in singles the second slot is {} (no character)
+const gamePlayers = (team) => (Array.isArray(team) ? team : []).filter((player) => player?.character);
+
+// Stocks left for the whole team (start.gg's score for Smash)
+const teamStocks = (team) => gamePlayers(team).reduce((sum, player) => sum + (player.stocks || 0), 0);
+
+// One selection per player: start.gg takes several per entrant, so doubles reports both characters
+const teamSelections = (team, entrantId) => gamePlayers(team)
+    .map((player) => ({ entrantId, characterId: resolveStartggCharacter(player.character) }));
+
 function constructGQLGame(index, game, data, startggSwapped) {
     const gameData = {
         "winnerId": game.winner == 1 ? data.team1.entrantId : data.team2.entrantId,
         "gameNum": index,
-        "entrant1Score": startggSwapped ? game.team2[0].stocks : game.team1[0].stocks,
-        "entrant2Score": startggSwapped ? game.team1[0].stocks : game.team2[0].stocks,
+        "entrant1Score": teamStocks(startggSwapped ? game.team2 : game.team1),
+        "entrant2Score": teamStocks(startggSwapped ? game.team1 : game.team2),
         "stageId": resolveStartggStage(game.stage),
         "selections": [
-            {
-                "entrantId": data.team1.entrantId,
-                "characterId": resolveStartggCharacter(game.team1[0].character)
-            },
-            /*data?.isDoubles ? {
-                "entrantId": data.team1.entrantId,
-                "characterId": resolveStartggCharacter(game.team1[1].character)
-            } : [],*/
-            {
-                "entrantId": data.team2.entrantId,
-                "characterId": resolveStartggCharacter(game.team2[0].character)
-            }/*,
-            data?.isDoubles ? {
-                "entrantId": data.team2.entrantId,
-                "characterId": resolveStartggCharacter(game.team2[1].character)
-            } : []    */
+            ...teamSelections(game.team1, data.team1.entrantId),
+            ...teamSelections(game.team2, data.team2.entrantId)
         ]
     }
     return gameData

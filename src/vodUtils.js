@@ -135,9 +135,6 @@ async function createThumbnails(vodDir, url, capture) {
 
     for (let set of jsonInput) {
         team1 = (set.team1.names[0].replace(" (L)", "")).replace(/[^a-zA-Z0-9 ]/g, "");
-        /*if(team1 !== "Ayda Fox") {
-            continue;
-        }*/
         team2 = (set.team2.names[0].replace(" (L)", "")).replace(/[^a-zA-Z0-9 ]/g, "");
         if (set.team1.names.length > 2 && set.team2.names.length > 2) {
             if (set.team1.names[1] != "" && set.team2.names[1] != "") {
