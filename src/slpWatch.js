@@ -16,10 +16,7 @@ const ENDED = 'ended';       // gameEnd() handled; later writes to this file are
 
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// A running game whose replay hasn't changed for this long has stopped being written: the console was
-// reset or lost its connection, so no game end will come. Melee writes no frames while paused either,
-// so this only clears global.gameInProgress (Update then stops treating a game as on); the game itself
-// stays tracked and turns it back on if its replay grows again.
+// A running game whose replay hasn't changed for this long clears global.gameInProgress
 const STALE_MS = 15000;
 
 // After a watcher error (folder deleted or renamed, drive unplugged, no permission), watch again this often
@@ -45,6 +42,19 @@ exports.watch = (dir) => {
         // no rootSlpPath: Slippi Launcher settings could not be read, compareDirectory already warned
     })
     startWatching(dir, {});
+};
+
+/** Stop watching (Realtime was turned on): the live connection reads the games instead */
+exports.stop = () => {
+    if (!watcher) {
+        return;
+    }
+    watcher.close();
+    watcher = null;
+    clearInterval(staleTimer);
+    clearTimeout(retryTimer);
+    retryTimer = null;
+    failing = false;
 };
 
 /**
@@ -161,17 +171,8 @@ const startWatching = (dir, games) => {
             return;
         }
 
-        // We want to check for gameStart and gameEnd as often as possible, but if we're mid game we only want
-        // to process gameMid() every so often; i.e. we want to process gameMid() based on how much time has 
-        // passed since the last time we processed gameMid(), rather than every time we reach this line of
-        // watcher.on("change").
-        // Instead of lastUpdate.then(gameMid), we want to further delay
-        // the gameMid() call with setTimeout(), but since lastUpdate could itself be an unfinished gameMid()
-        // execution, we would quickly end up with multiple queued gameMid() calls that would all need to 
-        // complete one at a time, delaying the eventual gameEnd() call.
-        // So unlike usual where we would do lastUpdate = lastUpdate.then(gameMid_delayed), we don't even want to
-        // queue the next gameMid_delayed() in the first place if lastUpdate is not complete.
-        
+        // Throttle gameMid: start one (after 500ms) only when the last has finished, and skip this change
+        // otherwise. Queueing one per change would pile them up and delay gameEnd.
         // lastUpdate never rejects (errors are caught below), so this race cannot reject either.
         Promise.race([gameObj.lastUpdate, pending]).then((promise) => {
             if (promise !== pending && gameObj.state === RUNNING) {

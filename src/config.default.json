@@ -4,9 +4,17 @@
         "Remote password": ""
     },
     "Slippi": {
-        "Directory": "",
-        "Spectator Directory": "",
-        "Debug Mode": "false"
+        "Realtime": "false",
+        "Debug Mode": "false",
+        "File Reading": {
+            "Directory": "",
+            "Spectator Directory": ""
+        },
+        "Realtime Connection": {
+            "Type": "dolphin",
+            "Address": "127.0.0.1",
+            "Port": "51441"
+        }
     },
     "OBS": {
         "Websocket": {

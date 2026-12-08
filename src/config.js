@@ -2,7 +2,8 @@ const fs = require("fs/promises");
 const path = require("path");
 const logging = require("./logging.js");
 const { loadObs } = require("./obs.js");
-const { watch } = require("./slpwatch.js");
+const slpWatch = require("./slpwatch.js");
+const realtime = require("./realtime.js");
 
 const configPath = './config.json';
 const FORMAT = "utf8";
@@ -27,6 +28,7 @@ const migrate = (config) => {
     // The Melee page's Swap all button was removed, and with it the setting that hid it
     if (config?.["Web"]) delete config["Web"]["Hide 'Swap All'"];
     migrateOutput(config);
+    migrateSlippi(config);
     return JSON.stringify(config) !== before;
 };
 
@@ -56,6 +58,54 @@ const migrateOutput = (config) => {
     config["OBS"] = Object.fromEntries(entries);
 };
 
+/**
+ * Slippi's folder settings moved into "File Reading", beside the "Realtime Connection" used when the
+ * "Realtime" switch is on. Built in display order: the switches show above the two groups anyway.
+ */
+const migrateSlippi = (config) => {
+    const slippi = config?.["Slippi"];
+    if (!slippi) return;
+    const { "Directory": directory, "Spectator Directory": spectator, ...rest } = slippi;
+    const fileReading = slippi["File Reading"] ?? {};
+    const connection = slippi["Realtime Connection"] ?? {};
+    config["Slippi"] = {
+        "Realtime": slippi["Realtime"] ?? "false",
+        "Debug Mode": slippi["Debug Mode"] ?? "false",
+        ...rest,
+        "File Reading": {
+            "Directory": fileReading["Directory"] ?? directory ?? "",
+            "Spectator Directory": fileReading["Spectator Directory"] ?? spectator ?? "",
+            ...fileReading,
+        },
+        "Realtime Connection": {
+            "Type": connection["Type"] ?? "dolphin",
+            "Address": connection["Address"] ?? "127.0.0.1",
+            "Port": connection["Port"] ?? "51441",
+            ...connection,
+        },
+    };
+};
+
+/** What Slippi games are read from: the replay folder, or a live connection when "Realtime" is on */
+const slippiSource = (config) => {
+    const slippi = config["Slippi"];
+    return slippi["Realtime"] === "true"
+        ? { realtime: true, ...slippi["Realtime Connection"] }
+        : { realtime: false, directory: slippi["File Reading"]["Directory"] };
+};
+
+/** Start reading Slippi games from the configured source, stopping the other one (only one runs at a time) */
+exports.startSlippi = () => {
+    const source = slippiSource(global.config);
+    if (source.realtime) {
+        slpWatch.stop();
+        realtime.start(source);
+    } else {
+        realtime.stop();
+        slpWatch.watch(source.directory);
+    }
+};
+
 /** Read config.json, creating it from the bundled defaults if it doesn't exist (it isn't tracked in git) */
 const readOrCreate = () => fs.readFile(configPath).catch(async (e) => {
     if (e.code !== "ENOENT") throw e;
@@ -76,7 +126,7 @@ exports.read = (onConfigRead) => readOrCreate()
 
 exports.write = (data) => {
     // Read the old values before writing: /saveFilter passes the global config object itself
-    const dir = global.config["Slippi"]["Directory"]
+    const source = JSON.stringify(slippiSource(global.config))
     const ws = { ...global.config["OBS"]["Websocket"] }
     return fs.writeFile(configPath, JSON.stringify(data), FORMAT)
         .then(() => {
@@ -90,8 +140,8 @@ exports.write = (data) => {
                 || ws["Password"] !== data["OBS"]["Websocket"]["Password"]) {
                 loadObs()
             }
-            if(dir !== data['Slippi']['Directory']) {
-                watch(data['Slippi']['Directory']);
+            if (source !== JSON.stringify(slippiSource(data))) {
+                this.startSlippi();
             }
         })
         .catch((e) => {
