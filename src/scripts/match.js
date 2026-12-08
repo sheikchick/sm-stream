@@ -51,7 +51,7 @@ function showMode(mode) {
 	}
 	const other = mode !== $badge.attr("data-page")
 	$badge.attr("data-mode", mode).toggleClass("is-other", other)
-	$badge.find(".mode-badge__text").text(`Slippi: ${MODE_LABELS[mode]}`)
+	$badge.find(".mode-badge__text").text(MODE_LABELS[mode])
 	$badge.attr({
 		title: other
 			? `Slippi games count towards the ${MODE_LABELS[mode]} page, the last one updated. Click to track them on this page.`
@@ -62,9 +62,9 @@ function showMode(mode) {
 }
 
 /**
- * Show what Slippi games count towards: the last page to press Update (mode.json). Highlighted
- * when it's the other page, since this page's games aren't tracked until its Update is pressed
- * or the badge is clicked.
+ * Show what Slippi games count towards: the last page to press Update (mode.json). The badge only
+ * shows when it's the other page (match.css), since this page's games aren't tracked until its
+ * Update is pressed or the badge is clicked.
  */
 function updateModeBadge() {
 	fetch("/mode.json", { cache: "no-store" })
@@ -109,7 +109,71 @@ $(() => {
 	updateModeBadge()
 })
 
-const OUTPUT_LABELS = { stream: "On stream", vod: "On VOD", overlay: "On overlay" }
+// The game being played as /status last said ({ gameInProgress, handwarmers, gameMode })
+let gameStatus = { gameInProgress: false, handwarmers: false }
+
+/**
+ * Show the handwarmers badge for the game being played: hidden between games, a quiet
+ * "Handwarmers?" during one, and a warning (with the whole strip marked) once it's marked.
+ */
+function showGameStatus(status) {
+	gameStatus = { ...gameStatus, ...status }
+	const marked = !!gameStatus.handwarmers
+	const $badge = $(".hw-badge")
+	$badge.prop("hidden", !gameStatus.gameInProgress && !marked)
+		.toggleClass("is-marked", marked)
+		.attr({
+			"aria-pressed": marked ? "true" : "false",
+			"aria-label": "Handwarmers",
+			title: marked
+				? "This game is handwarmers: it won't be scored or reported. Click to score it after all"
+				: "Mark this game as handwarmers: it won't be scored or reported"
+		})
+	$badge.find(".hw-badge__text").text(marked ? "Handwarmers" : "Handwarmers?")
+	$("#live-strip").attr("data-handwarmers", marked ? "" : null)
+}
+
+function updateGameStatus() {
+	fetch("/status", { cache: "no-store" })
+		.then((r) => r.ok ? r.json() : null)
+		.then((data) => data && showGameStatus(data))
+		.catch(() => { })
+		.finally(() => setTimeout(updateGameStatus, 1000))
+}
+
+/** Badge clicked: mark the game being played as handwarmers, or score it after all */
+function toggleHandwarmers(e) {
+	// The badge sits in the strip's header button: don't fold the strip as well
+	e.preventDefault()
+	e.stopPropagation()
+	const $badge = $(".hw-badge")
+	fetch("/handwarmers", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ handwarmers: !gameStatus.handwarmers })
+	})
+		.then((r) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+		.then((data) => showGameStatus(data))
+		.catch((err) => {
+			console.error("Couldn't change the handwarmers mark", err)
+			flashState($badge, "err")
+		})
+}
+
+$(() => {
+	const $badge = $(".hw-badge")
+	if (!$badge.length) {
+		return
+	}
+	$badge.on("click", toggleHandwarmers).on("keydown", (e) => {
+		if (e.key === "Enter" || e.key === " ") {
+			toggleHandwarmers(e)
+		}
+	})
+	updateGameStatus()
+})
+
+const OUTPUT_LABELS ={ stream: "On stream", vod: "On VOD", overlay: "On overlay" }
 
 /**
  * Show in the live strip whether OBS is streaming, only recording, or

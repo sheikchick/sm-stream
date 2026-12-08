@@ -102,7 +102,6 @@ function update() {
 			tournament: $("#tournament-change").val(),
 			isDoubles,
 			bestOf: bestOfValue,
-			isHandwarmers: $("#handwarmer").prop("checked"),
 			base: slippiBase()
 		}),
 		signal: updateController.signal
@@ -267,18 +266,6 @@ function loadChanges() {
 		},
 		timeout: 5000
 	})
-	$.ajax({
-		type: 'GET',
-		url: "/status",
-		data: {},
-		success: function (response) {
-			
-		},
-		error: function (response) {
-			console.log(response)
-		},
-		timeout: 5000
-	})
 	if (obs !== null) {
 		getRecordStatus();
 	}
@@ -399,8 +386,7 @@ function fixInfo(info) {
 		"round": info?.round || "",
 		"tournament": info?.tournament || "",
 		"isDoubles": info?.isDoubles || false,
-		"bestOf": info?.bestOf || 5,
-		"isHandwarmers": info?.isHandwarmers || false
+		"bestOf": info?.bestOf || 5
 	}
 	return newInfo;
 }
