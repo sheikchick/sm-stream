@@ -2,12 +2,12 @@ const path = require("path");
 const { access } = require("fs/promises");
 const { randomUUID } = require("crypto");
 
-const slpTools = require("./slptools.js");
+const slpTools = require("./slpTools.js");
 const logging = require("./logging.js");
 const { SlippiGame } = require("@slippi/slippi-js");
 const { readData, writeData, updateData, updateTournamentSets, tournamentFolder, DIRECTORY, MELEE, CREWS, CREWS_MODE, MATCHRESULT, CURRENTSET } = require("./data.js");
 const { getTimecode, getDirectory } = require("./obs.js");
-const recordLive = require("./recordlive.js");
+const recordLive = require("./recordLive.js");
 const startgg = require("./startgg.js")
 const { changeScene } = require('./obs.js');
 

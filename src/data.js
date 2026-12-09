@@ -295,8 +295,17 @@ exports.updateTournamentSets = (folder, change, { create = false } = {}) => {
  * 1: Valid Spectator directory
  * 2: Valid Root directory
  */
+/** Folder Electron keeps Slippi Launcher's settings in on this OS */
+const slippiLauncherDir = () => {
+    switch (process.platform) {
+        case "win32": return path.join(process.env.APPDATA || path.join(os.homedir(), "AppData", "Roaming"), "Slippi Launcher");
+        case "darwin": return path.join(os.homedir(), "Library", "Application Support", "Slippi Launcher");
+        default: return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Slippi Launcher");
+    }
+};
+
 exports.compareDirectory = (dir) => {
-    return readFile(path.join(os.homedir(), "AppData", "Roaming", "Slippi Launcher", "Settings"))
+    return readFile(path.join(slippiLauncherDir(), "Settings"))
         .then((readFile) => {
             var slippiSettings = JSON.parse(readFile)
             var ret = {
@@ -304,7 +313,8 @@ exports.compareDirectory = (dir) => {
                 "rootSlpPath": slippiSettings.settings.rootSlpPath,
                 "spectateSlpPath": slippiSettings.settings.spectateSlpPath
             }
-            dir = dir.replaceAll("/", "\\")
+            // Settings paths use the OS's separator ("\" on Windows, where the config may have "/")
+            dir = path.normalize(dir)
             if (dir.startsWith(ret.spectateSlpPath) && (ret.rootSlpPath !== ret.spectateSlpPath)) {
                 ret.directoryStatus = 1
                 return ret
