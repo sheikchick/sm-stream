@@ -31,10 +31,9 @@ This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.
         sm-stream
         ├── data
         │   ├── database-filters/
-        │   ├── json/
-        │   └── database.db
+        │   └── json/
+        │       ├── melee.json [optional]
         ├── tournaments/
-        ├── config.json
         └── sm-stream.exe
        ```
 4. Run `sm-stream.exe`
