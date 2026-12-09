@@ -43,6 +43,8 @@ const migrate = (config) => {
     if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = insertAfter(config["OBS"]["Scenes"], "Swap scenes on friendlies", "Swap scenes on handwarmers", "true");
     // Each game of a set is reported to start.gg as it ends (only with "Auto-submit sets" on)
     if (config?.["start.gg"]) config["start.gg"] = insertAfter(config["start.gg"], "Auto-submit sets", "Report games in progress", "false");
+    // The stream sets are put on when marked in progress, in tournaments with no stream chosen (streams.js)
+    if (config?.["start.gg"]) config["start.gg"] = insertAfter(config["start.gg"], "Report games in progress", "Preferred stream", "");
     return JSON.stringify(config) !== before;
 };
 

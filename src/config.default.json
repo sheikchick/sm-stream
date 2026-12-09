@@ -42,6 +42,7 @@
         "API key": "",
         "Auto-submit sets": "false",
         "Report games in progress": "false",
+        "Preferred stream": "",
         "Database filter": ""
     },
     "File Logging": {

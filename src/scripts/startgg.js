@@ -22,12 +22,6 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 							id
 							name
 						}
-						streams {
-							enabled
-							id
-							streamName
-							streamSource
-						}
 					}
 				}
 			`, {
@@ -41,6 +35,7 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 			$("#get-sets").hide()
 			if (result?.data?.tournament == null) {
 				setTournamentImage(null)
+				showTournamentStreams(null)
 				flashState(button, "err")
 				resolve(false)
 				return
@@ -60,14 +55,7 @@ const getTournamentEvents = (tournamentSlug = "", button = null) => new Promise(
 				$("#events").append(eventOption);
 			}
 			$("#events").show()
-			//set up live streams
-			$("#startgg-streams").empty()
-			$("#startgg-streams").append(new Option("Select stream...", 0));
-			for (let livestream of result["data"]["tournament"]["streams"]) {
-				livestreamOption = new Option(`${livestream["streamSource"].toLowerCase()}/${livestream["streamName"]}`, livestream["id"]);
-				$("#startgg-streams").append(livestreamOption);
-			}
-			$("#startgg-streams").show()
+			showTournamentStreams(result.data.tournament.id)
 			resolve(true)
 		})
 		.catch((error) => {
@@ -213,11 +201,13 @@ function getStreamQueues(button = null) {
 			$("#get-sets").hide()
 			if (result?.data?.tournament == null) {
 				setTournamentImage(null)
+				showTournamentStreams(null)
 				flashState(button, "err")
 				return
 			}
 			const image = result.data.tournament.images?.find((el) => el.type === "profile")
 			setTournamentImage(image?.url)
+			showTournamentStreams(result.data.tournament.id)
 			tournamentName = result.data.tournament.name
 			const streamQueue = result.data.tournament.streamQueue || []
 			if (streamQueue.length === 0) {
@@ -867,6 +857,110 @@ async function loadInitialStartGG(info) {
 			await getEventPhases(result.data.set.event.id)
 			$("#phases").val(result.data.set.phaseGroup.id).change()
 		});
+}
+
+/* STREAM (the stream sets go on when the app marks them in progress; Melee page only) */
+
+const STREAM_PLATFORMS = {
+	TWITCH: { name: "Twitch", icon: "static/img/twitch.svg" },
+	YOUTUBE: { name: "YouTube", icon: "static/img/youtube.svg" }
+}
+// Option value of a chosen stream the tournament no longer has
+const UNAVAILABLE_STREAM = "unavailable"
+
+// The tournament the Stream list is for, and its streams ({ id, name, source, enabled })
+let streamTournamentId = ""
+let tournamentStreamList = []
+let streamRequest = 0
+
+const streamLabel = (stream) => {
+	const platform = STREAM_PLATFORMS[stream.source]?.name ?? stream.source?.toLowerCase()
+	return platform ? `${stream.name} (${platform})` : stream.name
+}
+
+/**
+ * Fill the card's Stream list with a tournament's streams and select the one its sets go on:
+ * the one chosen for it, or else its stream on Settings' Preferred stream channel.
+ * @param {string|number|null} tournamentId  null hides the list
+ */
+async function showTournamentStreams(tournamentId) {
+	const request = ++streamRequest
+	const $wrapper = $("#startgg-stream")
+	if (!tournamentId || $(".mode-badge").attr("data-page") !== "melee") {
+		streamTournamentId = ""
+		$wrapper.prop("hidden", true)
+		return
+	}
+	let info
+	try {
+		const res = await fetch(`/startgg-streams?tournamentId=${encodeURIComponent(tournamentId)}`)
+		info = await res.json().catch(() => null)
+		if (!res.ok) {
+			throw new Error(info?.error || `HTTP ${res.status}`)
+		}
+	} catch (error) {
+		console.error("Couldn't read the tournament's streams:", error)
+		if (request === streamRequest) {
+			$wrapper.prop("hidden", true)
+		}
+		return
+	}
+	if (request !== streamRequest) {
+		return
+	}
+	streamTournamentId = info.tournamentId
+	tournamentStreamList = info.streams
+	const $select = $("#startgg-streams").empty()
+	$select.append(new Option("None", ""))
+	for (const stream of info.streams) {
+		const option = new Option(stream.enabled ? streamLabel(stream) : `${streamLabel(stream)} - disabled`, stream.id)
+		$select.append($(option).prop("disabled", !stream.enabled))
+	}
+	if (info.unavailable) {
+		const option = new Option(`${streamLabel(info.unavailable)} - removed`, UNAVAILABLE_STREAM)
+		$select.append($(option).prop("disabled", true))
+	}
+	$select.val(info.unavailable ? UNAVAILABLE_STREAM : info.selected)
+	$select.prop("disabled", !info.active)
+	const preferred = info.preferred ? `${info.preferred.label || "YouTube channel"} (${STREAM_PLATFORMS[info.preferred.source]?.name})` : ""
+	const title = !info.active
+		? "Needs Auto-submit sets and Report games in progress (Settings)"
+		: info.unavailable
+			? "The stream chosen for this tournament is gone or disabled on start.gg: sets aren't put on a stream"
+			: !info.saved && info.selected
+				? `Your preferred stream, ${preferred}. Each set goes on it when its first game starts, unless the TO has put it on a stream`
+				: "Each set goes on this stream when its first game starts, unless the TO has put it on a stream"
+	$wrapper.attr("title", title).prop("hidden", info.streams.length === 0 && !info.unavailable)
+	showStreamPlatform()
+}
+
+/** The platform icon of the selected stream */
+function showStreamPlatform() {
+	const stream = tournamentStreamList.find((s) => s.id === $("#startgg-streams").val())
+	const icon = STREAM_PLATFORMS[stream?.source]?.icon
+	$("#startgg-stream-platform").attr("src", icon ?? "").prop("hidden", !icon)
+}
+
+/** Stream list changed: save it as the stream for the tournament's sets */
+async function chooseTournamentStream() {
+	const $select = $("#startgg-streams")
+	const stream = tournamentStreamList.find((s) => s.id === $select.val()) ?? null
+	showStreamPlatform()
+	try {
+		const res = await fetch("/startgg-streams", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ tournamentId: streamTournamentId, stream })
+		})
+		if (!res.ok) {
+			throw new Error(`HTTP ${res.status}`)
+		}
+		$("#startgg-stream").attr("title", "Each set goes on this stream when its first game starts, unless the TO has put it on a stream")
+		flashState($select, "ok")
+	} catch (error) {
+		console.error("Couldn't save the stream:", error)
+		flashState($select, "err")
+	}
 }
 
 /* MISC */
