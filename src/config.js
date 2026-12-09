@@ -2,7 +2,7 @@ const fs = require("fs/promises");
 const path = require("path");
 const logging = require("./logging.js");
 const { loadObs } = require("./obs.js");
-const slpWatch = require("./slpwatch.js");
+const slpWatch = require("./slpWatch.js");
 const realtime = require("./realtime.js");
 
 const configPath = './config.json';

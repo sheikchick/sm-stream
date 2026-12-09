@@ -12,7 +12,7 @@ const { readdir, stat, mkdir } = require("fs/promises");
 const { randomUUID } = require("crypto");
 
 const logging = require("./logging.js");
-const recordLive = require("./recordlive.js");
+const recordLive = require("./recordLive.js");
 const {
     readTournamentSets, updateTournamentSets, findTournamentSetsFile, isValidTournamentFolder,
     TOURNAMENTS_DIRECTORY,

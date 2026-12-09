@@ -11,14 +11,14 @@ const auth = require("./auth.js");
 const serverConfig = require("./config.js");
 const playerDB = require("./database.js")
 const { loadObs } = require("./obs.js");
-const recordLive = require("./recordlive.js");
-const charInfo = require("./charinfo.js");
+const recordLive = require("./recordLive.js");
+const charInfo = require("./charInfo.js");
 const startgg = require("./startgg.js");
 const streams = require("./streams.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { checkSetStart, test, loadCurrentSet, setHandwarmers } = require("./slpprocess.js");
-//const { recordReplays } = require("./recordreplays.js");
+//const { recordReplays } = require("./recordReplays.js");
 
 let server;
 
