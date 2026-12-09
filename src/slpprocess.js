@@ -11,26 +11,21 @@ const recordLive = require("./recordlive.js");
 const startgg = require("./startgg.js")
 const { changeScene } = require('./obs.js');
 
-const { delayPromiseStart } = require("./util.js")
+const { delayPromiseStart, isGrandFinalRound, isGrandFinalReset } = require("./util.js")
 
 
 const getFirstTo = (bestOf) => Math.ceil((bestOf || 3) / 2);
 
-// Marks a Grand Final player as coming from losers: "Name" or "Name (L)" -> "Name (L)"
-const markLoser = (name) => name.replace(/\s*(?:\(L\))?$/, " (L)");
+// "Grand Final(s)", "Grands", "GF"..., but not its reset
+const isGrandFinal = (round) => isGrandFinalRound(round) && !isGrandFinalReset(round);
 
-const isLoser = (name = "") => /\(L\)\s*$/.test(name);
+// A Grand Final or its reset
+const isGrandFinalOrReset = isGrandFinalRound;
 
-// "Grand Final(s)", but not its reset
-const isGrandFinal = (round = "") => /grand final/i.test(round) && !/reset/i.test(round);
-
-// "Grand Final(s)" or its reset
-const isGrandFinalOrReset = (round = "") => /grand final/i.test(round);
-
-/** The set's players without their " (L)" marks, sorted: a Grand Final and its reset have the same ones */
+/** The set's players, sorted: a Grand Final and its reset have the same ones */
 const setPlayers = (info) => [info.team1, info.team2]
     .flatMap((team) => team.players.slice(0, info.isDoubles ? 2 : 1))
-    .map((player) => String(player?.name ?? "").replace(/\s*\(L\)\s*$/, "").trim())
+    .map((player) => String(player?.name ?? "").trim())
     .sort();
 
 const samePlayers = (a, b) => a.length === b.length && a.every((name, i) => name === b[i]);
@@ -127,7 +122,6 @@ const currentRecording = async () => {
 exports.checkSetStart = (() => {
     const FRIENDLIES = 'friendlies';
     const CREWS = 'crews';
-    const gf = "grand final";
 
     return (info, isGameStart) => {
         const round = info.round?.toLowerCase();
@@ -148,10 +142,10 @@ exports.checkSetStart = (() => {
 
             if (p1Score >= firstTo || p2Score >= firstTo || totalScore === 0 || (p1Score == 0 && p2Score == 0)) {
                 logging.log('New set detected');
-                if (round.includes(gf) && totalScore) {
+                if (isGrandFinalRound(round) && totalScore) {
                     logging.log('Grand Final reset detected. Both players now in losers')
-                    info.team1.players[0].name = markLoser(info.team1.players[0].name);
-                    info.team2.players[0].name = markLoser(info.team2.players[0].name);
+                    info.team1.losers = true;
+                    info.team2.losers = true;
                 }
 
                 info.team1.score = 0;
@@ -174,7 +168,7 @@ exports.checkSetStart = (() => {
 
 /**
  * A reported Grand Final that the losers-side player won goes to a reset: load the reset's
- * start.gg set into melee.json (set, entrants, round, both players " (L)"), so it is reported
+ * start.gg set into melee.json (set, entrants, round, both teams from losers), so it is reported
  * when it ends. The scores are left for checkSetStart to reset when its first game starts.
  * @param {object} data           the Grand Final as checkSetEnd saved it
  * @param {object[]} reportedSets the sets start.gg returned for the report
@@ -203,8 +197,8 @@ const loadGrandFinalReset = async (data, reportedSets) => {
             startggSwapped: String(slot1.entrant.id) === String(data.team2.entrantId)
         };
         info.round = reset.fullRoundText;
-        info.team1.players[0].name = markLoser(info.team1.players[0].name);
-        info.team2.players[0].name = markLoser(info.team2.players[0].name);
+        info.team1.losers = true;
+        info.team2.losers = true;
         return info;
     });
     if (loaded) {
@@ -297,10 +291,11 @@ const checkSetEnd = async (info) => {
                                     releaseHeldVod("The reset is in a different recording from the Grand Final")
                                 }
                                 const holdsVod = !isHeldReset && isGrandFinal(info.round)
-                                    && isLoser(winnerTeam.players[0].name) && !isLoser(loserTeam.players[0].name)
+                                    && winnerTeam.losers && !loserTeam.losers
                                 const vodGroup = isHeldReset ? heldVod.group : holdsVod ? randomUUID() : undefined
                                 const data = {
                                     team1: {
+                                        losers: info.team1.losers,
                                         entrantId: info.startgg.startggSwapped ? info.startgg.entrant2.id : info.startgg.entrant1.id,
                                         names: [
                                             info.team1.players[0].name,
@@ -308,6 +303,7 @@ const checkSetEnd = async (info) => {
                                         ]
                                     },
                                     team2: {
+                                        losers: info.team2.losers,
                                         entrantId: info.startgg.startggSwapped ? info.startgg.entrant1.id : info.startgg.entrant2.id,
                                         names: [
                                             info.team2.players[0].name,

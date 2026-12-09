@@ -691,7 +691,7 @@ async function findStartGGSet(fullRoundTextFilter = "") {
 		$("#current-set-wrapper-info>.wrapper").show()
 
 		flash("ok", "Set found")
-		// Fix " (L)"
+		// Tick the Losers boxes for a Grand Final or its reset
 		fixLosers(foundSet.fullRoundText)
 	} else {
 		console.log("No set found")

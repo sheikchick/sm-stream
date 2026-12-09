@@ -29,6 +29,48 @@
 /* Stacked with the swap bar between them; side by side, like the Crews
    page, once the editor column has room for both */
 
+/* Losers box and score: the box sits to the left of the score */
+.team-card__score {
+	grid-area: score;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+/* Grand Final losers side: enabled only in a Grand Final round (syncLosersEnabled) */
+.losers-toggle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--muted);
+	font-size: var(--fs-xs);
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+/* A switch (base.css) in the losers colour */
+.losers-toggle .switch {
+	--switch-on: var(--losers);
+	--switch-knob-on: var(--text-on-losers);
+}
+
+.losers-toggle:has(input:checked) {
+	color: var(--losers);
+}
+
+/* The label dims the whole toggle, so the switch doesn't dim again */
+.losers-toggle:has(input:disabled) {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.losers-toggle .switch:disabled {
+	opacity: 1;
+	cursor: not-allowed;
+}
+
 .teams {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -64,7 +106,7 @@
 		align-items: start;
 	}
 
-	.team-card .stepper {
+	.team-card__score {
 		justify-self: end;
 	}
 
@@ -81,4 +123,11 @@
 
 .toggle-doubles {
 	width: 100%;
+}
+
+/* Compact (phones, very narrow docks): the score row on its own, at the right */
+@container page (max-width: 560px) {
+	.team-card__score {
+		justify-self: end;
+	}
 }

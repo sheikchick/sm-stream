@@ -122,11 +122,16 @@
 							onclick="swapCharacter(this.id, 1)">
 					</div>
 				</div>
-				<div class="stepper" role="group" aria-label="Lowest port score">
-					<button type="button" class="stepper__btn" onclick="changeScore(-1,1)" aria-label="Decrease score">−</button>
-					<input type="number" id="p1-score-change" class="score change" min="0" max="99" inputmode="numeric"
-						value="{{team1.score}}" aria-label="Lowest port score">
-					<button type="button" class="stepper__btn" onclick="changeScore(1,1)" aria-label="Increase score">+</button>
+				<div class="team-card__score">
+					<label class="losers-toggle" title="From the losers side of a Grand Final: the overlay shows (L). Only in a Grand Final round.">
+						Losers <input type="checkbox" id="p1-losers" class="switch losers"{{#if team1.losers}} checked{{/if}}>
+					</label>
+					<div class="stepper" role="group" aria-label="Lowest port score">
+						<button type="button" class="stepper__btn" onclick="changeScore(-1,1)" aria-label="Decrease score">−</button>
+						<input type="number" id="p1-score-change" class="score change" min="0" max="99" inputmode="numeric"
+							value="{{team1.score}}" aria-label="Lowest port score">
+						<button type="button" class="stepper__btn" onclick="changeScore(1,1)" aria-label="Increase score">+</button>
+					</div>
 				</div>
 			</section>
 
@@ -206,11 +211,16 @@
 							onclick="swapCharacter(this.id, 2)">
 					</div>
 				</div>
-				<div class="stepper" role="group" aria-label="Highest port score">
-					<button type="button" class="stepper__btn" onclick="changeScore(-1,2)" aria-label="Decrease score">−</button>
-					<input type="number" id="p2-score-change" class="score change" min="0" max="99" inputmode="numeric"
-						value="{{team2.score}}" aria-label="Highest port score">
-					<button type="button" class="stepper__btn" onclick="changeScore(1,2)" aria-label="Increase score">+</button>
+				<div class="team-card__score">
+					<label class="losers-toggle" title="From the losers side of a Grand Final: the overlay shows (L). Only in a Grand Final round.">
+						Losers <input type="checkbox" id="p2-losers" class="switch losers"{{#if team2.losers}} checked{{/if}}>
+					</label>
+					<div class="stepper" role="group" aria-label="Highest port score">
+						<button type="button" class="stepper__btn" onclick="changeScore(-1,2)" aria-label="Decrease score">−</button>
+						<input type="number" id="p2-score-change" class="score change" min="0" max="99" inputmode="numeric"
+							value="{{team2.score}}" aria-label="Highest port score">
+						<button type="button" class="stepper__btn" onclick="changeScore(1,2)" aria-label="Increase score">+</button>
+					</div>
 				</div>
 			</section>
 

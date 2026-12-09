@@ -42,10 +42,19 @@ function extractSlug(slug) {
     }
 }
 
-function getName(name) {
-	const lRegex = /\s*\(L\)$/;
-	return ({ name: name.replace(lRegex, ''), l: lRegex.test(name) });
-};
+/*
+	Grand Final rounds, as start.gg names them or as typed by hand: "Grand Final(s)", "Grands",
+	"GF", "GFs", and the reset as "... Reset", "GFR" or "GF2". src/util.js has the same regexes
+	for the server: keep them in step.
+*/
+const GRAND_FINAL_REGEX = /\b(grand\s*finals?|grands|gfs?|gfr|gf2)\b/i
+const GRAND_FINAL_RESET_REGEX = /\b(reset|gfr|gf2)\b/i
+
+/** A Grand Final or its reset: the only rounds a team can be marked as from losers */
+const isGrandFinalRound = (round) => GRAND_FINAL_REGEX.test(String(round ?? ""))
+
+/** A Grand Final's reset, where both teams come from losers */
+const isGrandFinalReset = (round) => isGrandFinalRound(round) && GRAND_FINAL_RESET_REGEX.test(String(round ?? ""))
 
 function getDefaultIcon(character) {
 	switch (character) {

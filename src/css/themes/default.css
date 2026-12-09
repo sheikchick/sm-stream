@@ -57,6 +57,10 @@
 	--team-neutral: #8f7d8f;
 	--team-neutral-bg: #443344;
 
+	/* Grand Final losers side (the Losers boxes) */
+	--losers: #f56262;
+	--text-on-losers: #1d1d1d;
+
 	/* Status feedback (update, clip, start.gg) */
 	--ok: #55f76b;
 	--ok-strong: #349641;

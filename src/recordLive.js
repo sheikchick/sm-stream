@@ -34,7 +34,8 @@ exports.outputDirectory = () => config?.["OBS"]?.["Output"]?.["Output path"] || 
 
 /**
  * A set's VOD file name: "A vs B – Tournament – Round.mp4" (A & B in doubles; every Pools round is
- * "Pools"). Names lose their " (L)" mark, which would give away a Grand Final's result.
+ * "Pools"). Sets saved before teamN.losers can have " (L)" on names: it's dropped, as it would give
+ * away a Grand Final's result.
  */
 exports.vodFileName = (set, tournamentName) => {
     const doubles = isDoublesSet(set);
