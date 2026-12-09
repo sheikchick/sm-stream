@@ -1028,15 +1028,57 @@ input.name {
 	gap: var(--space-1);
 }
 
-#startgg-config {
+/* The stream sets are put on when marked in progress (startgg.js showTournamentStreams) */
+.startgg-stream {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
+	padding: 0 var(--space-1);
 }
 
-#livestream-icon {
-	width: 24px;
-	height: 24px;
+.startgg-stream[hidden],
+.startgg-stream__platform[hidden] {
+	display: none;
+}
+
+.startgg-stream__label {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--space-1);
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+.startgg-stream__icon {
+	--icon-url: url("../static/img/livestream.svg");
+}
+
+.startgg-stream__platform {
+	flex: none;
+	width: 1.1em;
+	height: 1.1em;
+	object-fit: contain;
+}
+
+.startgg-stream select {
+	flex: 1;
+	min-width: 0;
+	font-size: var(--fs-sm);
+}
+
+/* Saved, or not (flashState) */
+.startgg-stream select[data-state="ok"] {
+	border-color: var(--ok-strong);
+}
+
+.startgg-stream select[data-state="err"] {
+	border-color: var(--err-strong);
+}
+
+.startgg-stream select:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
 }
 
 /* ---------- Wide / narrow layouts ---------- */

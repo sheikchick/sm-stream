@@ -24,6 +24,12 @@ const SETTING_REQUIRES = {
 	[JSON.stringify(["start.gg", "Report games in progress"])]: ["start.gg", "Auto-submit sets"]
 }
 
+// Settings → start.gg → Preferred stream: a channel URL, looked up by the server when saved.
+// Shown under it: the channel the saved URL resolved to (/preferred-stream).
+const PREFERRED_STREAM_PATH = JSON.stringify(["start.gg", "Preferred stream"])
+const STREAM_ICONS = { TWITCH: "static/img/twitch.svg", YOUTUBE: "static/img/youtube.svg" }
+let preferredStream = null
+
 const isSection = (value) => value !== null && value !== undefined && value.constructor === Object
 const isBoolean = (value) => value === "true" || value === "false"
 const isShort = (key) => /\b(port|length)\b/i.test(key)
@@ -37,6 +43,11 @@ $(document).ready(function () {
 	$("#settings").on("input change", "[data-path]", markPendingChanges)
 	$("#settings").on("change", "input.switch", syncRequiredSettings)
 	$("#settings").on("click", ".secret .btn", toggleSecret)
+	$("#settings").on("input", "[data-path]", function () {
+		if (this.dataset.path === PREFERRED_STREAM_PATH) {
+			showPreferredStream()
+		}
+	})
 	getSettings()
 })
 
@@ -49,6 +60,10 @@ function getSettings() {
 		success: function (response) {
 			savedSettings = response
 			renderSettings(response)
+			$.getJSON("/preferred-stream").done((stream) => {
+				preferredStream = stream
+				showPreferredStream()
+			})
 		},
 		error: function (response) {
 			$("#settings-panels").empty().append(
@@ -77,6 +92,16 @@ function renderSettings(settings) {
 			$field.append($("<div class='secret'></div>").append($input, $show))
 		} else {
 			$field.append($input)
+		}
+		if (JSON.stringify(path) === PREFERRED_STREAM_PATH) {
+			$input.attr("placeholder", "twitch.tv/… or youtube.com/@…")
+			$field.addClass("preferred-stream").append(
+				$("<div class='stream-channel' hidden></div>").append(
+					$("<img class='stream-channel__icon' alt=''>"),
+					$("<span class='stream-channel__name'></span>")
+				),
+				$("<p class='field__hint' hidden></p>")
+			)
 		}
 		return $field
 	}
@@ -147,6 +172,24 @@ function syncRequiredSettings() {
 	}
 }
 
+/**
+ * Under Preferred stream: the saved channel (platform icon and name), or, while the URL is
+ * being edited, that it's looked up on saving. error: why the last save refused the URL.
+ */
+function showPreferredStream(error = "") {
+	const $field = $("#settings .preferred-stream")
+	const $input = $field.find("[data-path]")
+	const edited = $input.length > 0 && $input.val().trim() !== String(savedValue(JSON.parse(PREFERRED_STREAM_PATH)) ?? "")
+	const shown = !edited && preferredStream && STREAM_ICONS[preferredStream.source] ? preferredStream : null
+	$field.find(".stream-channel").prop("hidden", !shown).attr("title", shown?.url ?? null)
+	if (shown) {
+		$field.find(".stream-channel__icon").attr("src", STREAM_ICONS[shown.source])
+		$field.find(".stream-channel__name").text(shown.label || "YouTube channel")
+	}
+	const hint = error || (edited && $input.val().trim() ? "The channel is looked up when you save" : "")
+	$field.find(".field__hint").text(hint).toggleClass("field__hint--err", !!error).prop("hidden", !hint)
+}
+
 function inputValue(el) {
 	return el.type === "checkbox" ? String(el.checked) : $(el).val()
 }
@@ -199,12 +242,21 @@ function submitChanges() {
 		contentType: "application/json",
 		data: JSON.stringify(data),
 		timeout: 5000,
-		success: function () {
-			savedSettings = data
+		success: function (response) {
+			// The server may have changed the Preferred stream to the channel's own address
+			savedSettings = response?.config ?? data
+			$("#settings [data-path]").filter(function () { return this.dataset.path === PREFERRED_STREAM_PATH })
+				.val(savedValue(JSON.parse(PREFERRED_STREAM_PATH)) ?? "")
+			preferredStream = response?.preferredStream ?? null
+			showPreferredStream()
 			showResult("ok", "Saved", "fa-check")
 		},
 		error: function (response) {
-			showResult("err", "Not saved, try again", "fa-triangle-exclamation")
+			const refused = response.responseJSON?.error
+			if (refused) {
+				showPreferredStream(refused)
+			}
+			showResult("err", refused ? "Not saved" : "Not saved, try again", "fa-triangle-exclamation")
 			console.log(response)
 		}
 	})

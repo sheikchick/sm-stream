@@ -1,5 +1,6 @@
 const Bottleneck = require("bottleneck");
 const logging = require("./logging.js");
+const streams = require("./streams.js");
 
 const GQL_URL = 'https://api.start.gg/gql/alpha';
 const GQL_TIMEOUT = 30000;
@@ -21,8 +22,11 @@ let pausedUntil = 0;
 let lastSent = 0;
 
 const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id name } }";
-// Also what the Current start.gg set card shows (toStatus): the set's state and each entrant's game wins
-const SET_FIELDS = `${REPORTED_SET_FIELDS} games { winnerId }`;
+// Also what the Current start.gg set card shows (toStatus): the set's state and each entrant's game
+// wins, and the stream it's on
+const SET_FIELDS = `${REPORTED_SET_FIELDS} games { winnerId } stream { id }`;
+// A tournament's streams, as streams.js matches and keeps them
+const STREAM_FIELDS = "id enabled streamName streamSource streamId";
 
 // start.gg set states (Set.state; not in the schema)
 const SET_STATE = { NOT_STARTED: 1, IN_PROGRESS: 2, COMPLETED: 3, CALLED: 6 };
@@ -150,10 +154,11 @@ exports.startggFetch = async (body, { priority = 5, mutation = false } = {}) => 
 const MAX_STATUSES = 10;
 const statuses = new Map();
 
-/** { setId, state, scores: [slot 1's game wins, slot 2's] } of a set with SET_FIELDS */
+/** { setId, state, scores: [slot 1's game wins, slot 2's], streamId } of a set with SET_FIELDS */
 const toStatus = (set) => ({
     setId: String(set.id),
     state: set.state ?? 0,
+    streamId: set.stream?.id ? String(set.stream.id) : "",
     scores: (set.slots ?? []).slice(0, 2).map((slot) => slot?.entrant
         ? (set.games ?? []).filter((game) => String(game?.winnerId) === String(slot.entrant.id)).length
         : 0),
@@ -227,17 +232,113 @@ const stateBeforeChange = async (setId) => {
 };
 
 /**
+ * A set's state, the stream it's on and its tournament's streams, read before marking it in
+ * progress (one request, kept for setStatuses like getSetStatus). null if start.gg can't be asked.
+ */
+const readSetAndStreams = async (setId) => {
+    try {
+        const result = await exports.startggFetch({
+            query: `
+                query SetAndStreams($setId: ID!) {
+                    set(id: $setId) {
+                        ${SET_FIELDS}
+                        event { tournament { id streams { ${STREAM_FIELDS} } } }
+                    }
+                }
+            `,
+            variables: { setId },
+        }, { priority: 1 });
+        if (result?.errors) {
+            throw new Error(`start.gg returned errors: ${JSON.stringify(result.errors)}`);
+        }
+        const set = result?.data?.set;
+        if (!set) {
+            throw new Error(`start.gg has no set ${setId}`);
+        }
+        storeStatus(set);
+        return set;
+    } catch (e) {
+        logging.warn(`Couldn't read set ${setId}'s state from start.gg - ${e?.message ?? e}`);
+        return null;
+    }
+};
+
+/**
  * Mark a set as in progress on start.gg when its first game starts, if it's still
- * not started or called there.
+ * not started or called there. A set on no stream is then put on the stream chosen for
+ * its tournament (streams.js), if there is one; a set already on a stream stays on it.
  */
 exports.markSetInProgress = (setId) => queued(async () => {
-    const state = await stateBeforeChange(setId);
-    if (state !== null && state !== SET_STATE.NOT_STARTED && state !== SET_STATE.CALLED) {
+    const set = await readSetAndStreams(setId);
+    const state = set?.state ?? null;
+    if (state === null || state === SET_STATE.NOT_STARTED || state === SET_STATE.CALLED) {
+        await setMutation("markSetInProgress", "$setId: ID!", "setId: $setId", { setId });
+        logging.log(`Marked start.gg set ${setId} as in progress`);
+    }
+    if (!set || set.stream?.id || state === SET_STATE.COMPLETED) {
         return;
     }
-    await setMutation("markSetInProgress", "$setId: ID!", "setId: $setId", { setId });
-    logging.log(`Marked start.gg set ${setId} as in progress`);
+    const tournament = set.event?.tournament;
+    if (!tournament?.id) {
+        return;
+    }
+    let choice;
+    try {
+        choice = await streams.choose(tournament.id, tournament.streams);
+    } catch (e) {
+        logging.error(`Couldn't read the stream chosen for start.gg set ${setId} - ${e?.message ?? e}`);
+        return;
+    }
+    if (choice.unavailable) {
+        logging.warn(`Not putting start.gg set ${setId} on a stream: ${choice.unavailable.name || choice.unavailable.id} `
+            + `is no longer one of the tournament's streams, or is disabled`);
+    }
+    if (!choice.stream) {
+        return;
+    }
+    try {
+        await setMutation("assignStream", "$setId: ID!, $streamId: ID!", "setId: $setId, streamId: $streamId",
+            { setId, streamId: choice.stream.id });
+        await streams.recordAssigned(setId, choice.stream.id);
+        logging.log(`Put start.gg set ${setId} on stream ${choice.stream.name}`);
+    } catch (e) {
+        logging.error(`Failed to put start.gg set ${setId} on stream ${choice.stream.name} - ${e?.message ?? e}`);
+    }
 });
+
+/**
+ * A tournament's streams and the one its sets go on, for the Current start.gg set card.
+ * @returns {Promise<{tournamentId: string, streams: object[], selected: string, saved: boolean,
+ *   unavailable: object|null, preferred: object|null}>}  streams: [{ id, name, source, enabled }];
+ *   selected: the chosen stream's ID ("" for none)
+ */
+exports.tournamentStreams = async (tournamentId) => {
+    const result = await exports.startggFetch({
+        query: `
+            query TournamentStreams($id: ID!) {
+                tournament(id: $id) { id streams { ${STREAM_FIELDS} } }
+            }
+        `,
+        variables: { id: tournamentId },
+    }, { priority: 3 });
+    if (result?.errors) {
+        throw new Error(`start.gg returned errors: ${JSON.stringify(result.errors)}`);
+    }
+    const tournament = result?.data?.tournament;
+    if (!tournament) {
+        throw new Error(`start.gg has no tournament ${tournamentId}`);
+    }
+    const list = (tournament.streams ?? []).filter(Boolean);
+    const choice = await streams.choose(tournament.id, list);
+    return {
+        tournamentId: String(tournament.id),
+        streams: list.map(streams.streamSummary),
+        selected: choice.stream?.id ?? "",
+        saved: choice.saved,
+        unavailable: choice.unavailable,
+        preferred: streams.preferredForPage(choice.preferred),
+    };
+};
 
 /**
  * Send a set's games so far to start.gg without a winner, so the set stays in progress
@@ -269,13 +370,46 @@ exports.reportGamesInProgress = (data, startggSwapped) => queued(async () => {
  * @returns {Promise<object|null>}  the set's status afterwards (setStatuses)
  */
 exports.resetInProgressSet = (setId) => queued(async () => {
-    const { state } = await exports.getSetStatus(setId);
+    const { state, streamId } = await exports.getSetStatus(setId);
     if (state === SET_STATE.IN_PROGRESS) {
         await setMutation("resetSet", "$setId: ID!", "setId: $setId, resetDependentSets: false", { setId });
         logging.log(`Reset start.gg set ${setId}: no longer in progress, its games removed`);
+        await takeOffAssignedStream(setId, streamId);
     }
     return statuses.get(String(setId)) ?? null;
 });
+
+/**
+ * Take a set off the stream the app put it on (resetSet leaves it there). A set the TO put on
+ * a stream, or moved to another one, stays. start.gg has no mutation to take a set off a stream:
+ * assignStream with stream ID 0 does it (tested; undocumented, so it's checked).
+ */
+const takeOffAssignedStream = async (setId, streamId) => {
+    let assigned;
+    try {
+        assigned = await streams.assignedStream(setId);
+        if (!assigned) {
+            return;
+        }
+        await streams.forgetAssigned(setId);
+    } catch (e) {
+        logging.error(`Couldn't read whether the app put start.gg set ${setId} on a stream - ${e?.message ?? e}`);
+        return;
+    }
+    if (assigned !== streamId) {
+        return;
+    }
+    try {
+        const [set] = await setMutation("assignStream", "$setId: ID!, $streamId: ID!", "setId: $setId, streamId: $streamId",
+            { setId, streamId: "0" });
+        if (set?.stream?.id) {
+            throw new Error(`start.gg still has it on stream ${set.stream.id}`);
+        }
+        logging.log(`Took start.gg set ${setId} off its stream`);
+    } catch (e) {
+        logging.warn(`Couldn't take start.gg set ${setId} off its stream; remove it on start.gg - ${e?.message ?? e}`);
+    }
+};
 
 /**
  * Report a finished set to start.gg. A set already completed there isn't reported.

@@ -117,9 +117,13 @@
 					</div>
 				</div>
 			</div>
-			<div id="startgg-config" style="display: none;">
-				<img id="livestream-icon" class="icon" src="static/img/livestream.svg" alt="">
-				<select id="startgg-streams" style="display: none;"></select>
+			<!-- Melee page only: the stream sets go on when marked in progress (showTournamentStreams, startgg.js) -->
+			<div id="startgg-stream" class="startgg-stream" hidden>
+				<label for="startgg-streams" class="startgg-stream__label">
+					<span class="panel__icon startgg-stream__icon" aria-hidden="true"></span>Stream
+				</label>
+				<img id="startgg-stream-platform" class="startgg-stream__platform" alt="" hidden>
+				<select id="startgg-streams" class="startgg input" onchange="chooseTournamentStream()"></select>
 			</div>
 		</div>
 	</div>

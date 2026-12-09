@@ -13,6 +13,7 @@ exports.DOLPHIN = 'dolphin.json';
 exports.REPLAYQUEUE = 'replay-queue.json';
 exports.TOP8 = 'top8.json';
 exports.TOURNAMENTSETS = 'tournament-sets.json';
+exports.STARTGGSTREAMS = 'startgg-streams.json';
 
 exports.DATAFILES = [
     this.MELEE,
@@ -23,7 +24,8 @@ exports.DATAFILES = [
     this.DOLPHIN,
     this.REPLAYQUEUE,
     this.TOP8,
-    exports.TOURNAMENTSETS
+    exports.TOURNAMENTSETS,
+    exports.STARTGGSTREAMS
 ];
 
 exports.DIRECTORY = "data/json/";
@@ -43,6 +45,7 @@ const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(data)
     : file === this.CREWS ? this.fixCrewsJSON(data)
     : file === this.CURRENTSET ? this.fixCurrentSet(data)
     : file === this.MODE ? this.fixMode(data)
+    : file === this.STARTGGSTREAMS ? this.fixStartggStreams(data)
     : data;
 
 const serialize = (file, data) => JSON.stringify(normalise(file, data));
@@ -134,12 +137,45 @@ exports.fixCurrentSet = (json) => {
     };
 };
 
+// Sets the app put on a stream, kept (newest last) only so Clear set can take them off again
+const MAX_ASSIGNED_STREAMS = 50;
+
+/**
+ * startgg-streams.json: the start.gg stream sets are put on when marked in progress (see
+ * streams.js). `preferred` is Settings' Preferred stream resolved ({ url, input, source, key, label },
+ * or null), `tournaments` the stream chosen per tournament ID ({ id, name, source }; id "" is
+ * None) and `assigned` the sets the app put on a stream ([{ setId, streamId }], newest last).
+ */
+exports.fixStartggStreams = (json) => {
+    const text = (value) => typeof value === "string" ? value : "";
+    const preferred = json?.preferred;
+    const validPreferred = preferred && ["TWITCH", "YOUTUBE"].includes(preferred.source)
+        && text(preferred.url) !== "" && text(preferred.key) !== "";
+    const tournaments = {};
+    for (const [id, choice] of Object.entries(json?.tournaments ?? {})) {
+        if (choice && typeof choice === "object") {
+            tournaments[id] = { id: text(choice.id), name: text(choice.name), source: text(choice.source) };
+        }
+    }
+    const assigned = (Array.isArray(json?.assigned) ? json.assigned : [])
+        .filter((entry) => text(entry?.setId) !== "" && text(entry?.streamId) !== "")
+        .map((entry) => ({ setId: entry.setId, streamId: entry.streamId }))
+        .slice(-MAX_ASSIGNED_STREAMS);
+    return {
+        preferred: validPreferred
+            ? { url: preferred.url, input: text(preferred.input), source: preferred.source, key: preferred.key, label: text(preferred.label) }
+            : null,
+        tournaments,
+        assigned
+    };
+};
+
 exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)
         .then((data) => JSON.parse(data))
         .catch((e) => {
-            // No crews.json or mode.json yet is normal: they read as their defaults until first saved
-            if (e.code === "ENOENT" && (file === this.CREWS || file === this.MODE)) {
+            // No crews.json, mode.json or startgg-streams.json yet is normal: they read as their defaults until first saved
+            if (e.code === "ENOENT" && (file === this.CREWS || file === this.MODE || file === this.STARTGGSTREAMS)) {
                 file === this.CREWS && logging.debugLog(`No ${file} yet, using its defaults`)
             } else {
                 logging.error(`Failed to open ${file} - ${e}`)

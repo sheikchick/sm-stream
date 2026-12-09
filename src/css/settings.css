@@ -92,6 +92,37 @@
 	color: var(--field-text);
 }
 
+/* Preferred stream (settings.js): the channel its URL was resolved to, and why a save was refused */
+.stream-channel {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+.stream-channel[hidden],
+.field__hint[hidden] {
+	display: none;
+}
+
+.stream-channel__icon {
+	flex: none;
+	width: 1.1em;
+	height: 1.1em;
+	object-fit: contain;
+}
+
+.field__hint {
+	margin: 0;
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+}
+
+.field__hint--err {
+	color: var(--err);
+}
+
 /* ---------- Switches ---------- */
 
 .toggles {

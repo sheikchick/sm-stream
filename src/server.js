@@ -14,6 +14,7 @@ const { loadObs } = require("./obs.js");
 const recordLive = require("./recordlive.js");
 const charInfo = require("./charinfo.js");
 const startgg = require("./startgg.js");
+const streams = require("./streams.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { checkSetStart, test, loadCurrentSet, setHandwarmers } = require("./slpprocess.js");
@@ -480,13 +481,30 @@ app.all("/config.json", (req, res) => {
     res.json(config);
 });
 
-app.all("/write-config", (req, res) => {
-    serverConfig.write(req.body)
-        .then(() => {
-            res.sendStatus(200);
+// Saves the whole config. A changed Preferred stream is looked up first (streams.js): if it
+// isn't a channel, nothing is saved and the Settings page shows why.
+app.all("/write-config", async (req, res) => {
+    const data = req.body;
+    try {
+        await streams.applyPreferredSetting(data);
+    } catch (e) {
+        if (e instanceof streams.StreamUrlError) {
+            return res.status(400).json({ error: e.message, path: ["start.gg", "Preferred stream"] });
+        }
+        logging.error(`Couldn't save the preferred stream - ${e?.message ?? e}`);
+        return res.sendStatus(500);
+    }
+    serverConfig.write(data)
+        .then(async () => {
+            res.json({ config: data, preferredStream: streams.preferredForPage(await streams.preferred()) });
         }).catch(() => {
             res.sendStatus(500);
         });
+});
+
+// The Settings page's Preferred stream: { url, source, label }, or null
+app.get("/preferred-stream", async (req, res) => {
+    res.json(streams.preferredForPage(await streams.preferred()));
 });
 
 /* lIVE-RECORDING ENDPOINTS */
@@ -589,6 +607,48 @@ app.post("/startgg-set/clear", async (req, res) => {
     } catch (e) {
         logging.error(`Failed to reset start.gg set ${setId} - ${e?.message ?? e}`);
         res.status(502).json({ error: e?.message ?? String(e) });
+    }
+});
+
+/** A start.gg ID (tournament, stream) from a request, or null */
+const startggId = (value) => {
+    const id = String(value ?? "").trim();
+    return /^\d{1,20}$/.test(id) ? id : null;
+};
+
+// The Current start.gg set card's Stream: the tournament's streams and the one its sets go on
+app.get("/startgg-streams", async (req, res) => {
+    const tournamentId = startggId(req.query.tournamentId);
+    if (!tournamentId) {
+        return res.status(400).json({ error: "No tournamentId" });
+    }
+    try {
+        // Sets are only put on a stream when they're marked in progress
+        const active = config["start.gg"]["Auto-submit sets"] === "true"
+            && config["start.gg"]["Report games in progress"] === "true";
+        res.json({ ...await startgg.tournamentStreams(tournamentId), active });
+    } catch (e) {
+        logging.warn(`Couldn't read the streams of start.gg tournament ${tournamentId} - ${e?.message ?? e}`);
+        res.status(502).json({ error: e?.message ?? String(e) });
+    }
+});
+
+// Choose the stream a tournament's sets go on ({ tournamentId, stream: { id, name, source } or null })
+app.post("/startgg-streams", async (req, res) => {
+    const tournamentId = startggId(req.body?.tournamentId);
+    const stream = req.body?.stream;
+    const streamId = stream ? startggId(stream.id) : "";
+    if (!tournamentId || streamId === null) {
+        return res.status(400).json({ error: "No tournamentId, or not a stream" });
+    }
+    try {
+        await streams.saveChoice(tournamentId, stream
+            ? { id: streamId, name: String(stream.name ?? ""), source: String(stream.source ?? "") }
+            : null);
+        res.sendStatus(200);
+    } catch (e) {
+        logging.error(`Couldn't save the stream for start.gg tournament ${tournamentId} - ${e?.message ?? e}`);
+        res.sendStatus(500);
     }
 });
 
