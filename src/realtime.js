@@ -18,6 +18,8 @@ const logging = require("./logging.js");
 
 const DOLPHIN = "dolphin";
 const CONSOLE = "console";
+// The values Slippi → Realtime Connection → Type can take (config.js keeps the setting to one of them)
+exports.TYPES = [DOLPHIN, CONSOLE];
 
 // While disconnected, try connecting again this often
 const RETRY_DELAY = 10000;
