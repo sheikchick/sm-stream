@@ -100,6 +100,18 @@ const migrateSlippi = (config) => {
             ...connection,
         },
     };
+    fixRealtimeType(config);
+};
+
+/**
+ * Keep Slippi → Realtime Connection → Type to one of realtime.TYPES (the Settings page shows it as a
+ * list). A hand-typed value in another case or with spaces is kept as that type; anything else is dolphin.
+ */
+const fixRealtimeType = (config) => {
+    const connection = config?.["Slippi"]?.["Realtime Connection"];
+    if (!connection) return;
+    const type = String(connection["Type"] ?? "").trim().toLowerCase();
+    connection["Type"] = realtime.TYPES.includes(type) ? type : realtime.TYPES[0];
 };
 
 /** What Slippi games are read from: the replay folder, or a live connection when "Realtime" is on */
@@ -144,6 +156,7 @@ exports.write = (data) => {
     // Read the old values before writing: /saveFilter passes the global config object itself
     const source = JSON.stringify(slippiSource(global.config))
     const ws = { ...global.config["OBS"]["Websocket"] }
+    fixRealtimeType(data)
     return fs.writeFile(configPath, JSON.stringify(data), FORMAT)
         .then(() => {
             logging.log("Config updated")

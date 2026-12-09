@@ -24,6 +24,12 @@ const SETTING_REQUIRES = {
 	[JSON.stringify(["start.gg", "Report games in progress"])]: ["start.gg", "Auto-submit sets"]
 }
 
+// Settings picked from a list instead of typed: value → label, keyed by path as data-path holds it.
+// The server keeps the saved value to one of these (fixRealtimeType in config.js)
+const SETTING_CHOICES = {
+	[JSON.stringify(["Slippi", "Realtime Connection", "Type"])]: { dolphin: "Dolphin", console: "Console" }
+}
+
 // Settings → start.gg → Preferred stream: a channel URL, looked up by the server when saved.
 // Shown under it: the channel the saved URL resolved to (/preferred-stream).
 const PREFERRED_STREAM_PATH = JSON.stringify(["start.gg", "Preferred stream"])
@@ -80,7 +86,10 @@ function renderSettings(settings) {
 
 	function fieldElement(key, value, path) {
 		const id = "setting-" + inputCount++
-		const $input = $("<input type='text' spellcheck='false'>")
+		const choices = SETTING_CHOICES[JSON.stringify(path)]
+		const $input = (choices
+			? $("<select></select>").append(Object.entries(choices).map(([v, label]) => $("<option></option>").val(v).text(label)))
+			: $("<input type='text' spellcheck='false'>"))
 			.attr({ id, "data-path": JSON.stringify(path) })
 			.val(value)
 		const $field = $("<div class='field'></div>")
