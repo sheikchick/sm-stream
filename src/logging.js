@@ -55,17 +55,23 @@ exports.debug = function (str) {
 const ignore = () => { };
 
 exports.output = function (str, tag) {
-    appendFile(this.LOGFILE, `[${currentTime()}] ${tag ? tag.toUpperCase() : "INFO"}: ${str}\r\n`).catch(ignore)
+    appendFile(this.LOGFILE, `[${currentDate()} ${currentTime()}] ${tag ? tag.toUpperCase() : "INFO"}: ${str}\r\n`).catch(ignore)
 }
 
 exports.outputError = function (str) {
-    appendFile(this.LOGFILE, `[${currentTime()}] ERROR: ${str}\r\n`).catch(ignore)
+    appendFile(this.LOGFILE, `[${currentDate()} ${currentTime()}] ERROR: ${str}\r\n`).catch(ignore)
 }
 
 exports.outputErrorVerbose = function (str) {
     const e = new Error
     this.outputError(str);
     this.outputError(e.stack)  //to print the stack trace to get line numbers
+}
+
+// log.txt lines also carry the date (local, YYYY-MM-DD), as the file spans many days
+function currentDate() {
+    const date = new Date();
+    return `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, "0")}-${date.getDate().toString().padStart(2, "0")}`;
 }
 
 function currentTime() {
