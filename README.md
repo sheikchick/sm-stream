@@ -1,4 +1,4 @@
-# sm_stream_application
+# sm-stream
 Automatic Super Smash Bros Melee stream application using slippi-js, with startgg integration
 | ⚠️ This application was developed for Windows. It has not been tested on Linux / Unix |
 |-|
@@ -8,7 +8,7 @@ From 2019 until November 2026, this project was untouched by AI. Modern iteratio
 This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.org/) available.
 | :memo: We recommend `.../ffmpeg/bin` has an PATH environmental variable set up on Windows. See [HERE](https://www.architectryan.com/2018/03/17/add-to-the-path-on-windows-10/) if you need assistance |
 |-|
-1. Download and unzip the latest release from [HERE](https://github.com/sheikchick/sm_stream/releases) into a folder.
+1. Download and unzip the latest release from [HERE](https://github.com/sheikchick/sm-stream/releases) into a folder.
     1. If you already have an application running on `:5000`, edit the config.json file to change the port the webpage uses.
 2. Run `sm-stream.exe`
 3. Navigate to `127.0.0.1:5000` (or whatever port you are using instead)

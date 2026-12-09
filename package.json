@@ -1,5 +1,5 @@
 {
-  "name": "sm_stream_application",
+  "name": "sm-stream",
   "version": "2.1.1",
   "description": "automatic melee stream application using slippi, with startgg integration",
   "main": "src/server.js",
@@ -27,14 +27,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/a-cleo/sm_stream_application.git"
+    "url": "git+https://github.com/sheikchick/sm-stream.git"
   },
   "author": "cleo",
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/a-cleo/sm_stream_application/issues"
+    "url": "https://github.com/sheikchick/sm-stream/issues"
   },
-  "homepage": "https://github.com/a-cleo/sm_stream_application#readme",
+  "homepage": "https://github.com/sheikchick/sm-stream#readme",
   "dependencies": {
     "@slippi/slippi-js": "^6.7.0",
     "@vinceau/slp-realtime": "^5.0.0",
