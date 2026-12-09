@@ -81,6 +81,7 @@ exports.start = (options = {}) => {
         retryTimer: null,
         connected: false,
         failing: false,      // the connection has failed and hasn't worked since: log the failure once
+        reconnecting: false, // trying straight away after losing a working connection: log only how it went
         stopped: false,
         game: null,          // the game being received
         interrupted: null,   // a running game cut off by a disconnect, to carry on if it's sent again
@@ -139,7 +140,19 @@ const connect = (s) => {
         }
     });
     if (s.type === DOLPHIN) {
-        connection.connect(s.address, s.port)
+        loadEnet();
+        // DolphinConnection.connect() console.logs "Connecting to: <ip>:<port>" on every attempt,
+        // outside logging.js. It does so before its first await, so muting console.log for just
+        // this call hides that line and nothing else.
+        const log = console.log;
+        console.log = () => {};
+        let connecting;
+        try {
+            connecting = connection.connect(s.address, s.port);
+        } finally {
+            console.log = log;
+        }
+        connecting
             .then(() => {
                 // DolphinConnection.disconnect() leaves its enet socket open: keep it to close (private field)
                 s.host = connection.peer?._host ?? null;
@@ -153,19 +166,50 @@ const connect = (s) => {
     }
 };
 
+/**
+ * Detach the connection now and close it on the next tick. A disconnect can be reported from inside
+ * enet's event loop (Dolphin sends "dolphin_closed" when it closes): destroying the host there frees
+ * the event enet is still reading, which throws.
+ */
 const closeConnection = (s) => {
     const { connection, host } = s;
     s.connection = null;
     s.host = null;
-    try {
-        connection?.disconnect();
-    } catch (e) {
-        logging.debugLog(`Realtime: error while disconnecting - ${e?.message ?? e}`);
+    if (!connection && !host) {
+        return;
     }
-    try {
-        host?.destroy();
-    } catch (e) {
-        logging.debugLog(`Realtime: error while closing the connection - ${e?.message ?? e}`);
+    setImmediate(() => {
+        try {
+            connection?.disconnect();
+        } catch (e) {
+            logging.debugLog(`Realtime: error while disconnecting - ${e?.message ?? e}`);
+        }
+        try {
+            host?.destroy();
+        } catch (e) {
+            logging.debugLog(`Realtime: error while closing the connection - ${e?.message ?? e}`);
+        }
+    });
+};
+
+let enetLoaded = false;
+
+/**
+ * Load enet (which DolphinConnection loads itself on connecting) and remove the uncaughtException
+ * listener its emscripten build adds: that listener rethrows every error, so any error anywhere in
+ * the app would crash it instead of reaching server.js's handler, which logs it and keeps running.
+ */
+const loadEnet = () => {
+    if (enetLoaded) {
+        return;
+    }
+    enetLoaded = true;
+    const before = new Set(process.listeners('uncaughtException'));
+    require("enet");
+    for (const listener of process.listeners('uncaughtException')) {
+        if (!before.has(listener)) {
+            process.removeListener('uncaughtException', listener);
+        }
     }
 };
 
@@ -177,31 +221,54 @@ const onStatus = (s, status) => {
         if (!s.connected) {
             s.connected = true;
             s.failing = false;
-            logging.log(`Realtime: connected to ${s.name}`);
+            if (s.reconnecting) {
+                s.reconnecting = false;
+                // Dolphin drops the connection whenever emulation stops: that's what this was
+                logging.log(s.type === DOLPHIN
+                    ? `Realtime: emulation stopped, reconnected to ${s.name}`
+                    : `Realtime: reconnected to ${s.name}`);
+            } else {
+                logging.log(`Realtime: connected to ${s.name}`);
+            }
         }
         return;
     }
     if (status !== ConnectionStatus.DISCONNECTED || s.retryTimer) {
         return;
     }
+    // After losing a working connection, try once straight away before retrying every RETRY_DELAY:
+    // Dolphin drops the connection whenever emulation stops, and accepts a new one at once
+    let retryNow = false;
     if (s.connected) {
         s.connected = false;
-        logging.warn(`Realtime: lost the connection to ${s.name}, reconnecting every ${RETRY_DELAY / 1000}s`);
+        // Nothing is logged unless reconnecting straight away fails (below)
+        s.reconnecting = true;
+        retryNow = true;
         const live = s.game;
         if (live?.state === RUNNING) {
             // Carry the game on if it's sent again from its start after reconnecting
             s.interrupted = live;
             global.gameInProgress = false;
         }
+    } else if (s.reconnecting) {
+        // Reconnecting straight away failed: Dolphin was closed, not just emulation stopped.
+        // Not "couldn't connect" after this, as this message already says what happened.
+        s.reconnecting = false;
+        s.failing = true;
+        const reason = s.type === DOLPHIN ? "emulation stopped or Dolphin closed" : "console turned off or network dropped";
+        logging.warn(`Realtime: disconnected from ${s.name} (${reason}), reconnecting every ${RETRY_DELAY / 1000}s`);
     } else if (!s.failing) {
         s.failing = true;
         logging.warn(`Realtime: couldn't connect to ${s.name}, retrying every ${RETRY_DELAY / 1000}s. Is it running, and are Type, Address and Port right?`);
     }
     closeConnection(s);
-    s.retryTimer = setTimeout(() => {
+    const retry = () => {
         s.retryTimer = null;
         connect(s);
-    }, RETRY_DELAY);
+    };
+    // setImmediate runs after closeConnection's, so the old connection is closed first.
+    // stop() can't cancel it, but connect() does nothing once stopped.
+    s.retryTimer = retryNow ? setImmediate(retry) : setTimeout(retry, RETRY_DELAY);
 };
 
 /**
