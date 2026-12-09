@@ -611,7 +611,6 @@ function loadSet(x) {
 	$("#tournament-change").val(set.tournament.replace(/[^a-z0-9 ]/gi, "-"))
 	$("#round-change").val(set.round)
 	fixLosers(set.round)
-	//getSetProgress(set.id)
 	showTab("match")
 }
 

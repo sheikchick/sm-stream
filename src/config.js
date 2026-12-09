@@ -41,6 +41,8 @@ const migrate = (config) => {
     if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = renameKey(config["OBS"]["Scenes"], "Auto-swap Scenes", "Auto-swap scenes");
     // Marking a game as handwarmers (or unmarking it) swaps to the Game end (or Game) scene
     if (config?.["OBS"]?.["Scenes"]) config["OBS"]["Scenes"] = insertAfter(config["OBS"]["Scenes"], "Swap scenes on friendlies", "Swap scenes on handwarmers", "true");
+    // Each game of a set is reported to start.gg as it ends (only with "Auto-submit sets" on)
+    if (config?.["start.gg"]) config["start.gg"] = insertAfter(config["start.gg"], "Auto-submit sets", "Report games in progress", "false");
     return JSON.stringify(config) !== before;
 };
 

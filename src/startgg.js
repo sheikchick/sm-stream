@@ -21,6 +21,12 @@ let pausedUntil = 0;
 let lastSent = 0;
 
 const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id name } }";
+// Also what the Current start.gg set card shows (toStatus): the set's state and each entrant's game wins
+const SET_FIELDS = `${REPORTED_SET_FIELDS} games { winnerId }`;
+
+// start.gg set states (Set.state; not in the schema)
+const SET_STATE = { NOT_STARTED: 1, IN_PROGRESS: 2, COMPLETED: 3, CALLED: 6 };
+exports.SET_STATE = SET_STATE;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -136,32 +142,174 @@ exports.startggFetch = async (body, { priority = 5, mutation = false } = {}) => 
     }
 };
 
+/*
+    Set states for the pages' Current start.gg set card: the last state and score
+    known for the most recent sets, from the server's own reports and the pages'
+    refreshes (getSetStatus). Served with /status.
+*/
+const MAX_STATUSES = 10;
+const statuses = new Map();
+
+/** { setId, state, scores: [slot 1's game wins, slot 2's] } of a set with SET_FIELDS */
+const toStatus = (set) => ({
+    setId: String(set.id),
+    state: set.state ?? 0,
+    scores: (set.slots ?? []).slice(0, 2).map((slot) => slot?.entrant
+        ? (set.games ?? []).filter((game) => String(game?.winnerId) === String(slot.entrant.id)).length
+        : 0),
+});
+
+const storeStatus = (set) => {
+    if (!set?.id) {
+        return null;
+    }
+    const status = toStatus(set);
+    statuses.delete(status.setId); // newest last
+    statuses.set(status.setId, status);
+    while (statuses.size > MAX_STATUSES) {
+        statuses.delete(statuses.keys().next().value);
+    }
+    return status;
+};
+
+/** The known set states, by set ID */
+exports.setStatuses = () => Object.fromEntries(statuses);
+
 /**
- * Report a finished set to start.gg.
- * @returns {Promise<object[]|null>}  the sets start.gg says the report changed (the set itself,
- *                                    and e.g. a Grand Final Reset it filled in), or null if it wasn't reported
+ * Read a set's state and score from start.gg (and keep it for setStatuses).
+ * @param {number} priority  1 for the server's reports, 3 for a page's refresh
+ * @returns {Promise<{setId: string, state: number, scores: number[]}>}  rejects if start.gg has no such set
  */
-exports.submitStartggSet = async (data, startggSwapped) => {
-    const setData = constructGQLSet(data, startggSwapped)
-    let winnerId = data.winner === 1 ? data.team1.entrantId : data.team2.entrantId;
+exports.getSetStatus = async (setId, priority = 1) => {
+    const result = await exports.startggFetch({
+        query: `
+            query SetStatus($setId: ID!) {
+                set(id: $setId) { ${SET_FIELDS} }
+            }
+        `,
+        variables: { setId },
+    }, { priority });
+    if (result?.errors) {
+        throw new Error(`start.gg returned errors: ${JSON.stringify(result.errors)}`);
+    }
+    const set = result?.data?.set;
+    if (!set) {
+        throw new Error(`start.gg has no set ${setId}`);
+    }
+    return storeStatus(set);
+};
+
+/*
+    Every change the app makes to a set (marking it in progress, reporting its games,
+    reporting it finished, resetting it) runs one after another, so a game's report
+    can never land after the set's final report.
+*/
+let setQueue = Promise.resolve();
+const queued = (task) => {
+    const run = setQueue.then(task, task);
+    setQueue = run.catch(() => { });
+    return run;
+};
+
+const setDescription = (data) => `${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`;
+
+/**
+ * The set's state on start.gg before changing it. If start.gg can't be asked, null:
+ * the change is sent anyway, as start.gg refuses to report a completed set itself.
+ */
+const stateBeforeChange = async (setId) => {
+    try {
+        return (await exports.getSetStatus(setId)).state;
+    } catch (e) {
+        logging.warn(`Couldn't read set ${setId}'s state from start.gg - ${e?.message ?? e}`);
+        return null;
+    }
+};
+
+/**
+ * Mark a set as in progress on start.gg when its first game starts, if it's still
+ * not started or called there.
+ */
+exports.markSetInProgress = (setId) => queued(async () => {
+    const state = await stateBeforeChange(setId);
+    if (state !== null && state !== SET_STATE.NOT_STARTED && state !== SET_STATE.CALLED) {
+        return;
+    }
+    await setMutation("markSetInProgress", "$setId: ID!", "setId: $setId", { setId });
+    logging.log(`Marked start.gg set ${setId} as in progress`);
+});
+
+/**
+ * Send a set's games so far to start.gg without a winner, so the set stays in progress
+ * (start.gg only completes a set given its winner). A set completed on start.gg is left alone.
+ * @param {object} data  the set as startggSetData (slpprocess.js) builds it
+ */
+exports.reportGamesInProgress = (data, startggSwapped) => queued(async () => {
+    if (!data.setId || !data.team1.entrantId || !data.team2.entrantId) {
+        return;
+    }
+    const state = await stateBeforeChange(data.setId);
+    if (state === SET_STATE.COMPLETED) {
+        logging.warn(`Not reporting game ${data.games.length} to start.gg: set ${data.setId} is already completed there - ${setDescription(data)}`);
+        return;
+    }
+    try {
+        await setMutation("reportBracketSet", "$setId: ID!, $gameData: [BracketSetGameDataInput]",
+            "setId: $setId, gameData: $gameData",
+            { setId: data.setId, gameData: constructGQLSet(data, startggSwapped) });
+        logging.log(`Reported game ${data.games.length} to start.gg (set in progress) - ${setDescription(data)}`);
+    } catch (e) {
+        logging.error(`Failed to report game ${data.games.length} to start.gg - ${setDescription(data)} - ${e?.message ?? e}`);
+    }
+});
+
+/**
+ * Reset a set that is in progress on start.gg: back to not started, with no games.
+ * Any other set is left as it is.
+ * @returns {Promise<object|null>}  the set's status afterwards (setStatuses)
+ */
+exports.resetInProgressSet = (setId) => queued(async () => {
+    const { state } = await exports.getSetStatus(setId);
+    if (state === SET_STATE.IN_PROGRESS) {
+        await setMutation("resetSet", "$setId: ID!", "setId: $setId, resetDependentSets: false", { setId });
+        logging.log(`Reset start.gg set ${setId}: no longer in progress, its games removed`);
+    }
+    return statuses.get(String(setId)) ?? null;
+});
+
+/**
+ * Report a finished set to start.gg. A set already completed there isn't reported.
+ * @returns {Promise<object[]|null>}  the sets start.gg says the report changed (the set itself,
+ *                                    and e.g. a Grand Final Reset it filled in), [] if the set was
+ *                                    already completed on start.gg, or null if it wasn't reported
+ */
+exports.submitStartggSet = (data, startggSwapped) => queued(async () => {
+    const winnerId = data.winner === 1 ? data.team1.entrantId : data.team2.entrantId;
     if (winnerId === "") {
-        logging.log(`No start.gg player info provided, not submitting - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
+        logging.log(`No start.gg player info provided, not submitting - ${setDescription(data)}`)
         return null
     }
     if (data.setId === "") {
-        logging.log(`No start.gg set info provided, not submitting - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
+        logging.log(`No start.gg set info provided, not submitting - ${setDescription(data)}`)
         return null
+    }
+    if (await stateBeforeChange(data.setId) === SET_STATE.COMPLETED) {
+        logging.warn(`Not submitting to start.gg: set ${data.setId} is already completed there - ${setDescription(data)}`)
+        return []
     }
     logging.log(`Attempting to submit set to start.gg`)
     try {
-        const result = await GQLSubmit("reportBracketSet", data.setId, winnerId, setData)
-        logging.log(`Submitted set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round}`)
-        return result.data?.reportBracketSet ?? []
+        const sets = await setMutation("reportBracketSet",
+            "$setId: ID!, $winnerId: ID, $gameData: [BracketSetGameDataInput]",
+            "setId: $setId, winnerId: $winnerId, gameData: $gameData",
+            { setId: data.setId, winnerId, gameData: constructGQLSet(data, startggSwapped) })
+        logging.log(`Submitted set to start.gg - ${setDescription(data)}`)
+        return sets
     } catch (e) {
-        logging.error(`Failed to submit set to start.gg - ${data.team1.names[0]} vs ${data.team2.names[0]} - ${data.round} - ${e?.message ?? e}`)
+        logging.error(`Failed to submit set to start.gg - ${setDescription(data)} - ${e?.message ?? e}`)
         return null
     }
-}
+})
 
 // Waits before each start.gg lookup of a Grand Final Reset the report's response didn't include
 const RESET_LOOKUP_DELAYS = [0, 2000, 5000, 10000];
@@ -253,33 +401,35 @@ const findInPhaseGroupSets = async (setId, matcher) => {
 };
 
 /**
- * Send a set-reporting mutation to start.gg.
- * @returns {Promise}   rejects with an Error saying why: timeout, network error, HTTP status or GraphQL errors
+ * Send a mutation that changes a set to start.gg, and keep the states of the sets it returns.
+ * @param {string} name       the mutation, e.g. reportBracketSet
+ * @param {string} signature  its variable declarations, e.g. "$setId: ID!"
+ * @param {string} args       its arguments, e.g. "setId: $setId"
+ * @returns {Promise<object[]>}  the sets it returned, with SET_FIELDS; rejects with an Error saying
+ *                               why: timeout, network error, HTTP status or GraphQL errors
  */
-const GQLSubmit = async (type, setId, winnerId, gameData) => {
+const setMutation = async (name, signature, args, variables) => {
     try {
         const result = await exports.startggFetch({
             query: `
-				mutation ${type}($setId: ID!, $winnerId: ID!, $gameData: [BracketSetGameDataInput]) {
-					${type}(setId: $setId, winnerId: $winnerId, gameData: $gameData) {
-						${REPORTED_SET_FIELDS}
+				mutation ${name}(${signature}) {
+					${name}(${args}) {
+						${SET_FIELDS}
 					}
 				}
 			`,
-            variables: {
-                "setId": setId,
-                "winnerId": winnerId,
-                "gameData": gameData
-            },
+            variables,
         }, { priority: 1, mutation: true });
         if (result?.errors) {
             throw new Error(`start.gg returned errors: ${JSON.stringify(result.errors)}`);
         }
-        return result;
+        const sets = [].concat(result?.data?.[name] ?? []).filter(Boolean);
+        sets.forEach(storeStatus);
+        return sets;
     } catch (e) {
         if (e.retry && !e.status) {
             // Timed out or the connection dropped: start.gg may have got it
-            throw new Error(`${e.message} (the set may still have been reported)`);
+            throw new Error(`${e.message} (start.gg may still have applied it)`);
         }
         throw e;
     }

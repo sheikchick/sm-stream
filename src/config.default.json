@@ -41,6 +41,7 @@
     "start.gg": {
         "API key": "",
         "Auto-submit sets": "false",
+        "Report games in progress": "false",
         "Database filter": ""
     },
     "File Logging": {

@@ -699,6 +699,7 @@ async function findStartGGSet(fullRoundTextFilter = "") {
 	}
 }
 
+/** Empty the Current start.gg set card. Only the page: the set on start.gg is left as it is. */
 function clearStartGGSet() {
 	$("#startgg-p1-entrant").text("")
 	$("#startgg-p1-name").text("")
@@ -708,52 +709,126 @@ function clearStartGGSet() {
 	$("#startgg-set-id").text("")
 	$("#current-set-wrapper-info>.wrapper").hide()
 	$(".no-set").show()
+	showSetStatus(null)
 }
 
-function getSetProgress(setID) {
-	startggQuery(`
-				query GetSet($setID:ID!) {
-					set(id:$setID) {
-						state
-						stream {
-							enabled
-							id
-							streamName
-							streamSource
-						}
-					}
-				}
-			`, {
-				setID: setID
+/**
+ * Clear set button. On the Melee page, a set that is in progress on start.gg is reset there
+ * first (back to not started, its games removed); if that fails the set stays loaded. The
+ * Crews page only empties the card.
+ */
+async function clearSetClicked() {
+	const setId = $("#startgg-set-id").text()
+	const isMeleePage = $(".mode-badge").attr("data-page") === "melee"
+	if (isMeleePage && setId && shownSetStatus?.state === SET_STATE_IN_PROGRESS) {
+		const button = $("#startgg-clear-set")
+		flashState(button, "busy", 0)
+		try {
+			const res = await fetch("/startgg-set/clear", {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ setId })
 			})
-		.then((result) => {
-			switch (result.data.set.state) {
-				case 1:
-					//NOT STARTED - 1
-					$("#startgg-status").text("Not started")
-					$("#current-set-wrapper-status").css({ "background-color": "#68717a" })
-					break
-				case 2:
-					//IN PROGRESS - 2
-					$("#startgg-status").text("In progress")
-					$("#current-set-wrapper-status").css({ "background-color": "#ff9900" })
-					break
-				case 3:
-					//COMPLETED - 3
-					$("#startgg-status").text("Completed")
-					$("#current-set-wrapper-status").css({ "background-color": "#0d8225" })
-					break
-				case 6:
-					//CALLED - 6
-					$("#startgg-status").text("Called")
-					$("#current-set-wrapper-status").css({ "background-color": "#b1a418" })
-					break;
-				default:
-					$("#startgg-status").text(`Unk: ${result.data.set.state}`)
-					$("#current-set-wrapper-status").css({ "background-color": "#68717a" })
+			const status = await res.json().catch(() => null)
+			if (!res.ok) {
+				throw new Error(status?.error || `HTTP ${res.status}`)
 			}
-		});
+			flashState(button, "")
+		} catch (error) {
+			console.error("Couldn't reset the set on start.gg:", error)
+			flashState(button, "err")
+			return
+		}
+	}
+	clearStartGGSet()
+}
 
+/* START.GG SET STATE (the Current start.gg set card) */
+
+const SET_STATE_IN_PROGRESS = 2
+// start.gg set states: the badge's text, and data-state for its colours (match.css)
+const SET_STATES = {
+	1: { label: "Not started", state: "idle" },
+	2: { label: "In progress", state: "active" },
+	3: { label: "Completed", state: "done" },
+	6: { label: "Called", state: "called" }
+}
+// Re-read the shown set this often, for changes made on start.gg itself (e.g. the TO calling it)
+const SET_STATUS_REFRESH_MS = 60000
+
+// The status shown on the card ({ setId, state, scores }), or null
+let shownSetStatus = null
+// The set the card last asked the server about, and when
+let statusSetId = ""
+let statusRefreshedAt = 0
+let statusRequest = 0
+
+/**
+ * Show a set's start.gg state (badge and card colour) and each entrant's game wins, if it
+ * is the set on the card; otherwise hide them.
+ * @param {{setId: string, state: number, scores: number[]}|null} status
+ */
+function showSetStatus(status) {
+	const setId = $("#startgg-set-id").text()
+	const shown = status && setId && String(status.setId) === setId ? status : null
+	shownSetStatus = shown
+	const known = shown && SET_STATES[shown.state]
+	const state = shown ? (known?.state ?? "idle") : null
+	$(".current-set-card").attr("data-state", state)
+	$("#current-set-wrapper-status").attr("data-state", state).toggle(!!shown)
+	$("#startgg-status").text(shown ? (known?.label ?? `State ${shown.state}`) : "")
+	;[1, 2].forEach((n) => {
+		$(`#startgg-p${n}-score`).text(shown ? (shown.scores?.[n - 1] ?? 0) : "").prop("hidden", !shown)
+	})
+}
+
+/** Ask the server to read a set's state from start.gg again, then show it */
+async function refreshSetStatus(setId) {
+	const request = ++statusRequest
+	statusSetId = setId
+	statusRefreshedAt = Date.now()
+	try {
+		const res = await fetch("/startgg-set/status", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ setId })
+		})
+		const status = await res.json().catch(() => null)
+		if (!res.ok) {
+			throw new Error(status?.error || `HTTP ${res.status}`)
+		}
+		if (request === statusRequest) {
+			showSetStatus(status)
+		}
+	} catch (error) {
+		console.error("Couldn't read the set's state from start.gg:", error)
+	}
+}
+
+/**
+ * Keep the card's state up to date, from each /status (match.js): show the state the server
+ * last knew for the set on the card (its own reports update it), read it from start.gg when
+ * another set is loaded, and again every SET_STATUS_REFRESH_MS.
+ * @param {object} startggSets  /status's startggSets: set ID → { setId, state, scores }
+ */
+function syncSetStatus(startggSets) {
+	const setId = $("#startgg-set-id").text()
+	if (!setId) {
+		statusSetId = ""
+		if (shownSetStatus) {
+			showSetStatus(null)
+		}
+		return
+	}
+	if (setId !== statusSetId || Date.now() - statusRefreshedAt >= SET_STATUS_REFRESH_MS) {
+		showSetStatus(startggSets?.[setId] ?? null)
+		refreshSetStatus(setId)
+		return
+	}
+	const known = startggSets?.[setId]
+	if (known) {
+		showSetStatus(known)
+	}
 }
 
 async function loadInitialStartGG(info) {

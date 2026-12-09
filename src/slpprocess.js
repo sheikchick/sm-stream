@@ -30,6 +30,39 @@ const setPlayers = (info) => [info.team1, info.team2]
 
 const samePlayers = (a, b) => a.length === b.length && a.every((name, i) => name === b[i]);
 
+/** A team of a set as saved and reported: entrant 1 is start.gg's first slot, swapped onto team 2 when startggSwapped */
+const setTeam = (info, n) => {
+    const team = info[`team${n}`];
+    const [first, second] = info.startgg.startggSwapped
+        ? [info.startgg.entrant2, info.startgg.entrant1]
+        : [info.startgg.entrant1, info.startgg.entrant2];
+    const entrant = n === 1 ? first : second;
+    return {
+        losers: team.losers,
+        entrantId: entrant.id,
+        names: [team.players[0].name, team.players[1].name]
+    };
+};
+
+/** The set's start.gg side: what startgg.js reports, and the start of what checkSetEnd saves */
+const startggSetData = (info, games) => ({
+    team1: setTeam(info, 1),
+    team2: setTeam(info, 2),
+    round: info.round,
+    setId: info.startgg.setId,
+    games
+});
+
+/** Games are reported to start.gg as they end ("Report games in progress", which needs "Auto-submit sets") */
+const reportsInProgress = () => config["start.gg"]["Auto-submit sets"] === "true"
+    && config["start.gg"]["Report games in progress"] === "true";
+
+/** Whether the round is a set checkSetStart tracks (not friendlies, crews or a bestOf of 0) */
+const tracksSet = (info) => {
+    const round = String(info.round ?? "").toLowerCase();
+    return !round.includes("friendlies") && !round.includes("crews") && info.bestOf !== 0;
+};
+
 /**
  * The set being played lives in memory (global.currentSet, global.timecode) and in
  * current-set.json, so restarting the app mid-set keeps its games and VOD start.
@@ -187,10 +220,15 @@ const loadGrandFinalReset = async (data, reportedSets) => {
             return undefined;
         }
         loaded = true;
+        // The reset has the Grand Final's entrants: keep the names the page gave them (gamer tags),
+        // as start.gg's entrant name carries a singles player's prefix ("Prefix | Tag")
+        const known = [info.startgg.entrant1, info.startgg.entrant2];
+        const entrantName = (entrant) =>
+            known.find((e) => String(e.id) === String(entrant.id) && e.name)?.name ?? entrant.name;
         info.startgg = {
             ...info.startgg,
-            entrant1: { ...info.startgg.entrant1, id: String(slot1.entrant.id), name: slot1.entrant.name },
-            entrant2: { ...info.startgg.entrant2, id: String(slot2.entrant.id), name: slot2.entrant.name },
+            entrant1: { ...info.startgg.entrant1, id: String(slot1.entrant.id), name: entrantName(slot1.entrant) },
+            entrant2: { ...info.startgg.entrant2, id: String(slot2.entrant.id), name: entrantName(slot2.entrant) },
             round: reset.fullRoundText,
             setId: String(reset.id),
             // The reset's slots can be the other way round from the Grand Final's
@@ -216,12 +254,7 @@ const loadGrandFinalReset = async (data, reportedSets) => {
 const checkSetEnd = async (info) => {
     /** afterSave(tournament) runs once the set is written, with the file's sets (null if writing failed) */
     const saveSet = (tournamentFolder, data, info, afterSave) => {
-        // A start.gg set already saved here was reported then: this is a later set played without
-        // loading its own start.gg set (e.g. a money match after Grand Finals), so don't report it.
-        // (start.gg refuses to report a completed set again anyway.)
-        let alreadySaved = false
         updateTournamentSets(tournamentFolder, (tournament) => {
-            alreadySaved = data.setId !== "" && tournament.sets.some((set) => String(set?.setId ?? "") === String(data.setId))
             // Files from before tournament names were stored take the name of the set being added
             if (!tournament.named && info.tournament) {
                 tournament.tournamentName = info.tournament;
@@ -235,10 +268,9 @@ const checkSetEnd = async (info) => {
                 global.timecode = ""
                 setInProgress = false
                 saveCurrentSet()
-                //submit data to start.gg
-                if (config["start.gg"]["Auto-submit sets"] === "true" && alreadySaved) {
-                    logging.warn(`Not submitting to start.gg: set ${data.setId} (${info.round}) was already saved for an earlier set. Load the new set from start.gg before it starts.`)
-                } else if (config["start.gg"]["Auto-submit sets"] === "true") {
+                // Submit to start.gg. A set already completed there (e.g. a money match played after
+                // Grand Finals without loading its own set) isn't reported: submitStartggSet checks
+                if (config["start.gg"]["Auto-submit sets"] === "true") {
                     startgg.submitStartggSet(data, info.startgg.startggSwapped)
                         .then((reportedSets) => {
                             if (reportedSets && isGrandFinal(info.round)) {
@@ -293,26 +325,13 @@ const checkSetEnd = async (info) => {
                                 const holdsVod = !isHeldReset && isGrandFinal(info.round)
                                     && winnerTeam.losers && !loserTeam.losers
                                 const vodGroup = isHeldReset ? heldVod.group : holdsVod ? randomUUID() : undefined
+                                const set = startggSetData(info, currentSet)
                                 const data = {
-                                    team1: {
-                                        losers: info.team1.losers,
-                                        entrantId: info.startgg.startggSwapped ? info.startgg.entrant2.id : info.startgg.entrant1.id,
-                                        names: [
-                                            info.team1.players[0].name,
-                                            info.team1.players[1].name
-                                        ]
-                                    },
-                                    team2: {
-                                        losers: info.team2.losers,
-                                        entrantId: info.startgg.startggSwapped ? info.startgg.entrant1.id : info.startgg.entrant2.id,
-                                        names: [
-                                            info.team2.players[0].name,
-                                            info.team2.players[1].name
-                                        ]
-                                    },
-                                    round: info.round,
+                                    team1: set.team1,
+                                    team2: set.team2,
+                                    round: set.round,
                                     vod: recording,
-                                    setId: info.startgg.setId,
+                                    setId: set.setId,
                                     winner: winner,
                                     timecodes: [timecode, recordLive.timecodeOffset(finalTimecode, 15000)],
                                     ...(vodGroup ? { vodGroup } : {}),
@@ -555,7 +574,7 @@ exports.gameStart = async (source) => {
         return { game, settings, teams, mode };
     }
 
-    await updateData(MELEE, (info) => {
+    const info = await updateData(MELEE, (info) => {
         // A sudden death continues a drawn game, so it can't start a new set (at 0-0 it would
         // otherwise look like one and move the VOD start past the drawn game)
         if (!slpTools.isSuddenDeath(settings)) {
@@ -584,6 +603,13 @@ exports.gameStart = async (source) => {
         });
         return info;
     });
+
+    // The set's first game: mark it as in progress on start.gg
+    if (!slpTools.isSuddenDeath(settings) && reportsInProgress() && tracksSet(info)
+        && info.startgg.setId && currentSet.length === 0) {
+        startgg.markSetInProgress(info.startgg.setId)
+            .catch((e) => logging.error(`Failed to mark start.gg set ${info.startgg.setId} as in progress - ${e?.message ?? e}`));
+    }
 
     return { game, settings, teams, mode };
 };
@@ -741,6 +767,15 @@ exports.gameEnd = async ({ game, settings, teams, mode }) => {
 
     currentSet.push(gameData);
     saveCurrentSet();
+
+    // A game that doesn't end the set goes to start.gg straight away, without a winner so the set
+    // stays in progress; the last game is reported with the set (checkSetEnd)
+    const firstTo = getFirstTo(info.bestOf);
+    const setEnded = info.team1.score >= firstTo || info.team2.score >= firstTo;
+    if (!setEnded && reportsInProgress() && tracksSet(info) && info.startgg.setId) {
+        startgg.reportGamesInProgress(startggSetData(info, [...currentSet]), info.startgg.startggSwapped)
+            .catch((e) => logging.error(`Failed to report the game to start.gg - ${e?.message ?? e}`));
+    }
 
     await checkSetEnd(info);
 };
