@@ -17,7 +17,7 @@ This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.
 # Building and running
 | :memo: It is recommended to use [nvm](https://github.com/nvm-sh/nvm) / [nvm-windows](https://github.com/coreybutler/nvm-windows) to manage Node.JS versions |
 |-|
-- Install Node.js LTS 24.4.1 (or newer if suitable)
+- Install Node.js LTS 22.23.5 (or newer if suitable)
 - Install [ffmpeg](https://www.ffmpeg.org/)
 
 ## Building from source (Windows)
@@ -33,6 +33,7 @@ This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.
         │   ├── database-filters/
         │   ├── json/
         │   └── database.db
+        ├── tournaments/
         ├── config.json
         └── sm-stream.exe
        ```
