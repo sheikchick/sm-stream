@@ -1,7 +1,5 @@
 var autocompletePlayers = [];
 
-const lRegex = /\s*\(L\)$/;
-
 function getDBAutocomplete() {
     $.ajax({
         type: 'POST',
@@ -96,7 +94,6 @@ function getPlayer(slug) {
 }
 
 function showResults(id, val) {
-    val = val.replace(lRegex, '')
     indicator = id.split("-")[0]
 	res = document.getElementById(`${indicator}-autofill`);
 	res.innerHTML = '';

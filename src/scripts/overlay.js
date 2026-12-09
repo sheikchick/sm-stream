@@ -28,6 +28,8 @@ $(document).ready(function () {
 	autocompleteListneners();
 	getDBAutocomplete();
 	toggleLiveStrip(localStorage.getItem("liveStripCollapsed") === "1");
+	syncLosersEnabled();
+	$("#round-change").on("input change", syncLosersEnabled);
 	// Any edit, click or programmatic change re-checks what's unsent
 	$(document).on("input change click", () => setTimeout(markPendingChanges, 0));
 });
@@ -159,7 +161,7 @@ function submitNewPlayer(index) {
 	}
 	let request = {
 		"slug": $(`#p${index}-slug`).val(),
-		"name": $(`#p${index}-name`).val().replace(" (L)", ""),
+		"name": $(`#p${index}-name`).val(),
 		"country": $(`#p${index}-flag`).val(),
 		"pronouns": $(`#p${index}-pronouns`).val(),
 		"character": $(`#p${index}-character-change`).attr("character"),
@@ -274,6 +276,10 @@ function swapSides(info, characters) {
 		$("#p1d-flag").val(player2dflag).change();
 		$("#p2-flag").val(player1flag).change();
 		$("#p2d-flag").val(player1dflag).change();
+
+		const p1Losers = $("#p1-losers").prop("checked")
+		$("#p1-losers").prop("checked", $("#p2-losers").prop("checked"))
+		$("#p2-losers").prop("checked", p1Losers)
 	}
 	if (characters) {
 		p1 = {
@@ -519,9 +525,6 @@ function loadSet(x) {
 	let setID = parseInt($(`#set${x}`).attr("set-index"))
 	let set = sets[setID]
 
-	let p1Loser = set.round === "Grand Final Reset" ? " (L)" : "";
-	let p2Loser = set.round.startsWith("Grand Final") ? " (L)" : "";
-
 	//if no data
 	if (!set.player1.data[0] || !set.player2.data[0]) {
 		return
@@ -530,7 +533,7 @@ function loadSet(x) {
 	//p1
 	let p1Data = set.player1.data[0]
 	$("#p1-slug").val(p1Data.slug)
-	$("#p1-name").val(p1Data.name + p1Loser)
+	$("#p1-name").val(p1Data.name)
 	$("#p1-prefix").val(p1Data.prefix)
 	$("#p1-pronouns").val(p1Data.pronouns)
 	$("#p1-flag").val(fixCountry(p1Data.country)).change();
@@ -546,7 +549,7 @@ function loadSet(x) {
 	//p1d
 	let p1dData = set.player1.data[1] || BLANKPLAYER
 	$("#p1d-slug").val(p1dData.slug)
-	$("#p1d-name").val(p1dData.name + p1Loser)
+	$("#p1d-name").val(p1dData.name)
 	$("#p1d-prefix").val(p1dData.prefix)
 	$("#p1d-pronouns").val(p1dData.pronouns)
 	$("#p1d-flag").val(fixCountry(p1dData.country)).change();
@@ -561,7 +564,7 @@ function loadSet(x) {
 
 	let p2Data = set.player2.data[0]
 	$("#p2-slug").val(p2Data.slug)
-	$("#p2-name").val(p2Data.name + p2Loser)
+	$("#p2-name").val(p2Data.name)
 	$("#p2-prefix").val(p2Data.prefix)
 	$("#p2-pronouns").val(p2Data.pronouns)
 	$("#p2-flag").val(fixCountry(p2Data.country)).change();
@@ -577,7 +580,7 @@ function loadSet(x) {
 	//p2d
 	let p2dData = set.player2.data[1] || BLANKPLAYER
 	$("#p2d-slug").val(p2dData.slug)
-	$("#p2d-name").val(p2dData.name + p2Loser)
+	$("#p2d-name").val(p2dData.name)
 	$("#p2d-prefix").val(p2dData.prefix)
 	$("#p2d-pronouns").val(p2dData.pronouns)
 	$("#p2d-flag").val(fixCountry(p2dData.country)).change();
@@ -607,8 +610,23 @@ function loadSet(x) {
 
 	$("#tournament-change").val(set.tournament.replace(/[^a-z0-9 ]/gi, "-"))
 	$("#round-change").val(set.round)
+	fixLosers(set.round)
 	//getSetProgress(set.id)
 	showTab("match")
+}
+
+/* GRAND FINAL LOSERS */
+
+/**
+ * The Losers boxes only apply in a Grand Final round (isGrandFinalRound, common.js): outside one
+ * they're cleared and disabled. The server clears the flags outside a Grand Final too.
+ */
+function syncLosersEnabled() {
+	const enabled = isGrandFinalRound($("#round-change").val())
+	$("#p1-losers, #p2-losers").prop("disabled", !enabled)
+	if (!enabled) {
+		$("#p1-losers, #p2-losers").prop("checked", false)
+	}
 }
 
 /* NARROW-SCREEN TABS AND ON-STREAM STRIP */
@@ -618,9 +636,9 @@ function updateLiveSummary() {
 	if (!info) {
 		return
 	}
-	const teamName = (team) => info.isDoubles
+	const teamName = (team) => (info.isDoubles
 		? `${team.players[0].name} / ${team.players[1].name}`
-		: team.players[0].name
+		: team.players[0].name) + (team.losers ? " (L)" : "")
 	$("#live-summary").text(`${teamName(info.team1)}  ${info.team1.score} – ${info.team2.score}  ${teamName(info.team2)}`)
 	$("#live-strip").attr("data-mode", info.isDoubles ? "doubles" : "singles")
 }
@@ -660,6 +678,8 @@ function markPendingChanges() {
 		["#p1-score-change", !same($("#p1-score-change").val(), info.team1.score)],
 		["#p2-score-change", !same($("#p2-score-change").val(), info.team2.score)],
 		["#round-change", !same($("#round-change").val(), info.round)],
+		["#p1-losers", $("#p1-losers").prop("checked") !== info.team1.losers],
+		["#p2-losers", $("#p2-losers").prop("checked") !== info.team2.losers],
 		["#tournament-change", !same($("#tournament-change").val(), info.tournament)],
 		["#best-of-change", !same(bestOfValue, info.bestOf)],
 		[".toggle-doubles", isDoubles !== info.isDoubles],

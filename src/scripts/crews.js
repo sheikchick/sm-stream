@@ -832,7 +832,7 @@ function loadCharChange(player, character, colour) {
 function submitNewPlayer(index) {
 	submitPlayer({
 		"slug": $(`#p${index}-slug`).val(),
-		"name": $(`#p${index}-name`).val().replace(" (L)", ""),
+		"name": $(`#p${index}-name`).val(),
 		"country": $(`#p${index}-flag`).val(),
 		"pronouns": $(`#p${index}-pronouns`).val(),
 		"character": $(`#p${index}-character-change`).attr("character"),
@@ -876,7 +876,7 @@ function currentPlayerSlugs() {
 	return [activeMember(1).slug, activeMember(2).slug]
 }
 
-// findStartGGSet calls this to mark Grand Final losers; crews don't use "(L)"
+// findStartGGSet calls this to tick the Melee page's Losers boxes; crews have none
 function fixLosers() { }
 
 function showStartggSet({ entrant1, name1, entrant2, name2, round, setId }) {

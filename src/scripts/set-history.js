@@ -367,9 +367,9 @@ function groupEntries(entries) {
 const entriesOf = (card) => card.data("entries")
 const isLinkedCard = (card) => entriesOf(card).length > 1
 
-const isGrandFinalRound = (set) => /grand final/i.test(set.round ?? "")
+const isGrandFinalSet = (set) => isGrandFinalRound(set.round)
 
-/** The set's players without " (L)", e.g. "c:leo|Rain" */
+/** The set's players without the " (L)" of sets saved before teamN.losers, e.g. "c:leo|Rain" */
 function playersOf(set) {
 	const doubles = isDoublesSet(set)
 	return [set.team1, set.team2]
@@ -382,7 +382,7 @@ function playersOf(set) {
 function canLink(a, b) {
 	if (isLinkedCard(a) || isLinkedCard(b)) return false
 	const [setA, setB] = [entriesOf(a)[0].set, entriesOf(b)[0].set]
-	return setA.vod === setB.vod && isGrandFinalRound(setA) && isGrandFinalRound(setB) && playersOf(setA) === playersOf(setB)
+	return setA.vod === setB.vod && isGrandFinalSet(setA) && isGrandFinalSet(setB) && playersOf(setA) === playersOf(setB)
 }
 
 /** Put a Link button between each two cards that could be linked */

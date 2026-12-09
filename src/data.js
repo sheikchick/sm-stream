@@ -2,6 +2,7 @@ const path = require("path");
 const os = require('os');
 const { readFile, writeFile, rename, unlink, stat, mkdir } = require("fs/promises");
 const logging = require("./logging");
+const { isGrandFinalRound } = require("./util.js");
 
 exports.MELEE = 'melee.json';
 exports.CREWS = 'crews.json';
@@ -291,13 +292,21 @@ exports.compareDirectory = (dir) => {
         })
 }
 
+// Before teamN.losers, a Grand Final losers-side player's name ended in " (L)"
+const LEGACY_LOSER = /\s*\(L\)\s*$/;
+const playerName = (player) => String(player?.name ?? "").replace(LEGACY_LOSER, "");
+
+/** A team is from losers only in a Grand Final round; an old " (L)" name counts too */
+const teamLosers = (info, team) => isGrandFinalRound(info?.round) && (info?.[team]?.losers === true
+    || (info?.[team]?.players ?? []).some((player) => LEGACY_LOSER.test(String(player?.name ?? ""))));
+
 exports.fixMeleeJSON = (info) => {
     let newInfo = {
         "team1": {
             "players": [
                 {
                     "slug": info?.team1?.players?.[0]?.slug || "",
-                    "name": info?.team1?.players?.[0]?.name || "Player 1",
+                    "name": playerName(info?.team1?.players?.[0]) || "Player 1",
                     "character": info?.team1?.players?.[0]?.character || "fox",
                     "colour": info?.team1?.players?.[0]?.colour || "red",
                     "prefix": info?.team1?.players?.[0]?.prefix || "",
@@ -307,7 +316,7 @@ exports.fixMeleeJSON = (info) => {
                 },
                 {
                     "slug": info?.team1?.players?.[1]?.slug || "",
-                    "name": info?.team1?.players?.[1]?.name || "Player 4",
+                    "name": playerName(info?.team1?.players?.[1]) || "Player 4",
                     "character": info?.team1?.players?.[1]?.character || "falco",
                     "colour": info?.team1?.players?.[1]?.colour || "red",
                     "prefix": info?.team1?.players?.[1]?.prefix || "",
@@ -317,12 +326,13 @@ exports.fixMeleeJSON = (info) => {
                 }
             ],
             "score": info?.team1?.score || 0,
+            "losers": teamLosers(info, "team1")
         },
         "team2": {
             "players": [
                 {
                     "slug": info?.team2?.players?.[0]?.slug || "",
-                    "name": info?.team2?.players?.[0]?.name || "Player 2",
+                    "name": playerName(info?.team2?.players?.[0]) || "Player 2",
                     "character": info?.team2?.players?.[0]?.character || "sheik",
                     "colour": info?.team2?.players?.[0]?.colour || "blue",
                     "prefix": info?.team2?.players?.[0]?.prefix || "",
@@ -332,7 +342,7 @@ exports.fixMeleeJSON = (info) => {
                 },
                 {
                     "slug": info?.team2?.players?.[1]?.slug || "",
-                    "name": info?.team2?.players?.[1]?.name || "Player 3",
+                    "name": playerName(info?.team2?.players?.[1]) || "Player 3",
                     "character": info?.team2?.players?.[1]?.character || "peach",
                     "colour": info?.team2?.players?.[1]?.colour || "blue",
                     "prefix": info?.team2?.players?.[1]?.prefix || "",
@@ -341,7 +351,8 @@ exports.fixMeleeJSON = (info) => {
                     "port": info?.team2?.players?.[1]?.port || 2
                 }
             ],
-            "score": info?.team2?.score || 0
+            "score": info?.team2?.score || 0,
+            "losers": teamLosers(info, "team2")
         },
         "casters": [
             {

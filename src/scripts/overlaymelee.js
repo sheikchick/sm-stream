@@ -40,7 +40,8 @@ function update() {
 						port: info.team1.players[1].port || 2
 					}
 				],
-				score: parseInt($("#p1-score-change").val())
+				score: parseInt($("#p1-score-change").val()),
+				losers: $("#p1-losers").prop("checked")
 			},
 			team2: {
 				players: [
@@ -65,7 +66,8 @@ function update() {
 						port: info.team2.players[1].port || 4
 					},
 				],
-				score: parseInt($("#p2-score-change").val())
+				score: parseInt($("#p2-score-change").val()),
+				losers: $("#p2-losers").prop("checked")
 			},
 			casters: [
 				{
@@ -148,6 +150,11 @@ function slippiBase() {
 let serverSetId
 // isDoubles in melee.json when the page last read it, to spot the server changing it
 let serverIsDoubles
+// team1/team2 losers in melee.json when the page last read them, to spot the server changing them
+let serverLosers
+
+/** A live-strip name, with " (L)" for a team marked as from losers */
+const liveName = (team, i) => team.players[i].name + (team.losers ? " (L)" : "")
 
 /** Show a start.gg set (melee.json's startgg) as the current set */
 function showStartggSet(startgg) {
@@ -202,10 +209,10 @@ function loadChanges() {
 			infoRaw = response;
 			info = fixInfo(response);
 			//load team1 data
-			$("#p1-name-actual").text(info.team1.players[0].name)
+			$("#p1-name-actual").text(liveName(info.team1, 0))
 			loadCharActual("p1", info.team1.players[0].character, info.team1.players[0].colour)
 			if (info.team1.players.length >= 2) {
-				$("#p1d-name-actual").text(info.team1.players[1].name)
+				$("#p1d-name-actual").text(liveName(info.team1, 1))
 				loadCharActual("p1d", info.team1.players[1].character, info.team1.players[1].colour)
 			}
 
@@ -215,10 +222,10 @@ function loadChanges() {
 			}
 
 			//load team2 data
-			$("#p2-name-actual").text(info.team2.players[0].name)
+			$("#p2-name-actual").text(liveName(info.team2, 0))
 			loadCharActual("p2", info.team2.players[0].character, response.team2.players[0].colour)
 			if (info.team2.players.length >= 2) {
-				$("#p2d-name-actual").text(info.team2.players[1].name)
+				$("#p2d-name-actual").text(liveName(info.team2, 1))
 				loadCharActual("p2d", info.team2.players[1].character, response.team2.players[1].colour)
 			}
 
@@ -250,13 +257,25 @@ function loadChanges() {
 			if (serverSetId !== undefined && info.startgg.setId !== serverSetId) {
 				showStartggSet(info.startgg)
 				$("#round-change").val(info.round)
-				$("#p1-name").val(infoRaw?.team1?.players?.[0]?.name ?? "")
-				$("#p2-name").val(infoRaw?.team2?.players?.[0]?.name ?? "")
+				syncLosersEnabled()
+				$("#p1-losers").prop("checked", info.team1.losers)
+				$("#p2-losers").prop("checked", info.team2.losers)
 				if (info.startgg.setId) {
 					getSetProgress(info.startgg.setId)
 				}
 			}
 			serverSetId = info.startgg.setId
+
+			// The server marked a team as from losers (Slippi spotting a Grand Final reset): follow it
+			// unless that box was edited, so the next Update doesn't send the old value back
+			;[1, 2].forEach((n) => {
+				const now = info[`team${n}`].losers
+				const $box = $(`#p${n}-losers`)
+				if (serverLosers && now !== serverLosers[n] && $box.prop("checked") === serverLosers[n]) {
+					$box.prop("checked", now)
+				}
+			})
+			serverLosers = { 1: info.team1.losers, 2: info.team2.losers }
 
 			updateLiveSummary()
 			markPendingChanges()
@@ -282,27 +301,17 @@ function setLiveScore(team, score) {
 	$(`#p${team}-score-actual`).attr("data-score", score).text(score)
 }
 
-function fixLosers(fullRoundText) {
-	let { name: p1Name } = getName($("#p1-name").val())
-	let { name: p2Name } = getName($("#p2-name").val())
-	switch (fullRoundText) {
-		case "Grand Final":
-			if (startggSwapped) {
-				$("#p1-name").val(`${p1Name} (L)`)
-				$("#p2-name").val(`${p2Name}`)
-			} else {
-				$("#p1-name").val(`${p1Name}`)
-				$("#p2-name").val(`${p2Name} (L)`)
-			}
-			break;
-		case "Grand Final Reset":
-			$("#p1-name").val(`${p1Name} (L)`)
-			$("#p2-name").val(`${p2Name} (L)`)
-			break;
-		default:
-			$("#p1-name").val(`${p1Name}`)
-			$("#p2-name").val(`${p2Name}`)
-	}
+/**
+ * Tick the Losers boxes for a start.gg set's round, once its players are in the fields: in a Grand
+ * Final the losers-side entrant is start.gg's second slot (on the left when startggSwapped), and in
+ * the reset both teams are from losers.
+ */
+function fixLosers(round) {
+	const reset = isGrandFinalReset(round)
+	const grandFinal = isGrandFinalRound(round) && !reset
+	$("#p1-losers").prop("checked", reset || (grandFinal && startggSwapped))
+	$("#p2-losers").prop("checked", reset || (grandFinal && !startggSwapped))
+	syncLosersEnabled()
 }
 
 function fixInfo(info) {
@@ -331,6 +340,7 @@ function fixInfo(info) {
 				}
 			],
 			"score": info?.team1?.score || 0,
+			"losers": info?.team1?.losers === true,
 		},
 		"team2": {
 			"players": [
@@ -356,6 +366,7 @@ function fixInfo(info) {
 				}
 			],
 			"score": info?.team2?.score || 0,
+			"losers": info?.team2?.losers === true,
 		},
 		"casters": [
 			{

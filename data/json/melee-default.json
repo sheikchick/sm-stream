@@ -22,7 +22,8 @@
                 "port": 4
             }
         ],
-        "score": 0
+        "score": 0,
+        "losers": false
     },
     "team2": {
         "players": [
@@ -47,7 +48,8 @@
                 "port": 3
             }
         ],
-        "score": 0
+        "score": 0,
+        "losers": false
     },
     "casters": [
         {

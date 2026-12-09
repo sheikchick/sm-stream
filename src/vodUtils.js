@@ -134,6 +134,7 @@ async function createThumbnails(vodDir, url, capture) {
     }
 
     for (let set of jsonInput) {
+        // Sets saved before teamN.losers can have " (L)" on names
         team1 = (set.team1.names[0].replace(" (L)", "")).replace(/[^a-zA-Z0-9 ]/g, "");
         team2 = (set.team2.names[0].replace(" (L)", "")).replace(/[^a-zA-Z0-9 ]/g, "");
         if (set.team1.names.length > 2 && set.team2.names.length > 2) {

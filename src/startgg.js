@@ -20,7 +20,6 @@ const limiter = new Bottleneck({ minTime: MIN_TIME, maxConcurrent: 4 });
 let pausedUntil = 0;
 let lastSent = 0;
 
-const LOSER_REGEX = /\(L\)\s*$/; // " (L)"
 const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id name } }";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -171,9 +170,9 @@ const RESET_LOOKUP_DELAYS = [0, 2000, 5000, 10000];
  * After a Grand Final is reported, find its reset: the other set in the Grand Final's round and
  * phase group that now has both its entrants (start.gg fills it in only when the losers-side
  * entrant wins). The report's own response normally includes it already. Otherwise, if the
- * winner is marked " (L)" or the response didn't include the Grand Final, start.gg is asked,
+ * winner's team is marked as from losers or the response didn't include the Grand Final, start.gg is asked,
  * a few times in case the reset isn't listed straight after the report.
- * @param {object} data           the saved set (checkSetEnd): setId, winner, team1/team2 entrantId and names
+ * @param {object} data           the saved set (checkSetEnd): setId, winner, team1/team2 entrantId, names and losers
  * @param {object[]} reportedSets the sets submitStartggSet resolved with
  * @returns {Promise<object|null>} the reset ({ id, fullRoundText, slots: [{ entrant: { id, name } }] }), or null
  */
@@ -189,8 +188,8 @@ exports.findGrandFinalReset = async (data, reportedSets) => {
     if (fromReport) {
         return fromReport;
     }
-    const winnerName = (data.winner === 1 ? data.team1 : data.team2).names[0] || "";
-    if (grandFinal && !LOSER_REGEX.test(winnerName)) {
+    const winnerTeam = data.winner === 1 ? data.team1 : data.team2;
+    if (grandFinal && !winnerTeam.losers) {
         return null; // no reset
     }
 
