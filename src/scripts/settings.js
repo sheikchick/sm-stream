@@ -18,6 +18,12 @@ const SECTION_ICONS = {
 	"File Logging": '<i class="fa-solid fa-file-lines"></i>'
 }
 
+// Switches that only work with another one on: shown disabled while it's off (the
+// server checks the same). Keyed by the dependent setting's path, as data-path holds it
+const SETTING_REQUIRES = {
+	[JSON.stringify(["start.gg", "Report games in progress"])]: ["start.gg", "Auto-submit sets"]
+}
+
 const isSection = (value) => value !== null && value !== undefined && value.constructor === Object
 const isBoolean = (value) => value === "true" || value === "false"
 const isShort = (key) => /\b(port|length)\b/i.test(key)
@@ -29,6 +35,7 @@ $(document).ready(function () {
 		submitChanges()
 	})
 	$("#settings").on("input change", "[data-path]", markPendingChanges)
+	$("#settings").on("change", "input.switch", syncRequiredSettings)
 	$("#settings").on("click", ".secret .btn", toggleSecret)
 	getSettings()
 })
@@ -125,7 +132,19 @@ function renderSettings(settings) {
 			)
 		)
 	}
+	syncRequiredSettings()
 	markPendingChanges()
+}
+
+/** Disable each switch in SETTING_REQUIRES while the switch it needs is off. Its value is kept. */
+function syncRequiredSettings() {
+	for (const [path, required] of Object.entries(SETTING_REQUIRES)) {
+		const $input = $("#settings [data-path]").filter(function () { return this.dataset.path === path })
+		const $required = $("#settings [data-path]").filter(function () { return this.dataset.path === JSON.stringify(required) })
+		const off = $required.length > 0 && !$required.prop("checked")
+		$input.prop("disabled", off)
+			.closest(".toggle").attr("title", off ? `Needs ${required[required.length - 1]}` : null)
+	}
 }
 
 function inputValue(el) {

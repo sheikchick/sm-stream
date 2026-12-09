@@ -80,11 +80,12 @@
 		</div>
 
 		<div id="startgg-info-wrapper" class="current-set-area">
+			<!-- data-state: the set's state on start.gg (showSetStatus, startgg.js) -->
 			<div class="set-wrapper current-set-card">
 				<div class="current-set-card__head">
 					<span class="current-set-card__title">Current start.gg set</span>
 					<span id="current-set-wrapper-status" class="current-set wrapper status" style="display: none;">
-						<label id="startgg-status" class="startgg name status">Not started</label>
+						<label id="startgg-status" class="startgg status">Not started</label>
 					</span>
 				</div>
 				<div id="current-set">
@@ -96,14 +97,20 @@
 					<div id="current-set-wrapper-info" class="current-set-info">
 						<span class="no-set">No start.gg set selected</span>
 						<div class="current-set wrapper names" style="display: none;">
-							<label id="startgg-p1-name" class="startgg name"></label>
-							<label class="startgg vs">vs</label>
-							<label id="startgg-p2-name" class="startgg name"></label>
+							<!-- Scores are each entrant's game wins on start.gg (showSetStatus, startgg.js) -->
+							<div class="current-set-entrant">
+								<label id="startgg-p1-name" class="startgg name"></label>
+								<span id="startgg-p1-score" class="startgg score" hidden></span>
+							</div>
+							<div class="current-set-entrant">
+								<label id="startgg-p2-name" class="startgg name"></label>
+								<span id="startgg-p2-score" class="startgg score" hidden></span>
+							</div>
 						</div>
 					</div>
 					<label id="startgg-set-round" class="startgg round"></label>
 					<div id="current-set-buttons" class="current-set-buttons">
-						<button type="button" id="startgg-clear-set" class="btn btn--sm" onclick="clearStartGGSet()"
+						<button type="button" id="startgg-clear-set" class="btn btn--sm" onclick="clearSetClicked()"
 							title="Clear start.gg set">Clear set</button>
 						<button type="button" id="startgg-find-set" class="btn btn--sm" onclick="findStartGGSet()"
 							title="Find start.gg set for current players">Find set</button>

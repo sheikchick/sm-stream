@@ -120,6 +120,22 @@
 	font-size: var(--fs-sm);
 }
 
+/* A switch that needs another one on (SETTING_REQUIRES, settings.js): the label dims the
+   whole toggle, so the switch doesn't dim again */
+.toggle:has(input:disabled) {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.toggle:has(input:disabled):hover {
+	background-color: transparent;
+}
+
+.toggle .switch:disabled {
+	opacity: 1;
+	cursor: not-allowed;
+}
+
 /* ---------- Status ---------- */
 
 .settings__message {

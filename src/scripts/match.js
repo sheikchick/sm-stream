@@ -131,6 +131,10 @@ function showGameStatus(status) {
 		})
 	$badge.find(".hw-badge__text").text(marked ? "Handwarmers" : "Handwarmers?")
 	$("#live-strip").attr("data-handwarmers", marked ? "" : null)
+	// The Current start.gg set card (startgg.js); /handwarmers' replies don't carry it
+	if ("startggSets" in status && typeof syncSetStatus === "function") {
+		syncSetStatus(status.startggSets)
+	}
 }
 
 function updateGameStatus() {

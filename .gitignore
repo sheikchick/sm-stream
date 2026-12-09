@@ -62,6 +62,7 @@ data/database-filters/**
 data/json/tournaments/*
 !data/json/tournaments/sm-test/
 log.txt
+docs/**
 # Local settings; created from src/config.default.json when missing (config.js)
 config.json
 .preview/
@@ -70,7 +71,5 @@ docs/sample-slp/
 vods/**
 proposed-changes.md
 
-# The set being played (slpprocess.js); recreated as games are played
 data/json/current-set.json
-# Which page is in use, Melee or Crews (server.js); recreated by the next Update
 data/json/mode.json

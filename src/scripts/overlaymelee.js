@@ -260,9 +260,6 @@ function loadChanges() {
 				syncLosersEnabled()
 				$("#p1-losers").prop("checked", info.team1.losers)
 				$("#p2-losers").prop("checked", info.team2.losers)
-				if (info.startgg.setId) {
-					getSetProgress(info.startgg.setId)
-				}
 			}
 			serverSetId = info.startgg.setId
 

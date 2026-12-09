@@ -85,8 +85,15 @@
 	/* start.gg */
 	--set-bg: #333366;
 	--set-selected-bg: #663333;
-	--set-state-idle: #68717a;
+	/* The Current start.gg set card by the set's state on start.gg: the badge, and the card behind it */
+	--set-state-idle: #9aa3ab;
 	--set-state-active: #ff9900;
-	--set-state-done: #0d8225;
-	--set-state-called: #b1a418;
+	--set-state-done: #3cc25a;
+	--set-state-called: #e0d03a;
+	--text-on-set-state: #1d1d1d;
+	--set-state-idle-bg: #3b3f45;
+	--set-state-called-bg: #4a4422;
+	--set-state-active-bg: #5c3d10;
+	--set-state-done-bg: #1f4a2a;
+	--set-score-bg: rgba(0, 0, 0, 0.3);
 }

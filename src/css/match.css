@@ -950,12 +950,59 @@ input.name {
 	text-transform: uppercase;
 }
 
+/* The set's state on start.gg (data-state, showSetStatus in startgg.js) */
+.current-set-card[data-state="idle"] { background-color: var(--set-state-idle-bg); }
+.current-set-card[data-state="called"] { background-color: var(--set-state-called-bg); }
+.current-set-card[data-state="active"] { background-color: var(--set-state-active-bg); }
+.current-set-card[data-state="done"] { background-color: var(--set-state-done-bg); }
+
 #current-set-wrapper-status {
 	margin-left: auto;
 	padding: 1px var(--space-2);
 	border-radius: var(--radius-sm);
-	background-color: var(--set-state-done);
+	background-color: var(--set-state-idle);
+	color: var(--text-on-set-state);
 	font-size: var(--fs-xs);
+	font-weight: 700;
+}
+
+#current-set-wrapper-status[data-state="called"] { background-color: var(--set-state-called); }
+#current-set-wrapper-status[data-state="active"] { background-color: var(--set-state-active); }
+#current-set-wrapper-status[data-state="done"] { background-color: var(--set-state-done); }
+
+/* Entrant names right-aligned against a column of scores (each entrant's game wins on start.gg), so the
+   scores line up whatever the names' lengths */
+#current-set-wrapper-info > .current-set.wrapper.names {
+	display: grid;
+	grid-template-columns: minmax(0, auto) auto;
+	align-items: center;
+	justify-content: end;
+	gap: var(--space-1) var(--space-2);
+	text-align: right;
+}
+
+.current-set-entrant {
+	display: contents;
+}
+
+.current-set.wrapper.names .startgg.name {
+	grid-column: 1;
+}
+
+.current-set.wrapper.names .startgg.score {
+	grid-column: 2;
+}
+
+.startgg.score {
+	flex: none;
+	min-width: 1.6em;
+	padding: 0 var(--space-1);
+	border-radius: var(--radius-sm);
+	background-color: var(--set-score-bg);
+	font-size: var(--fs-sm);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	text-align: center;
 }
 
 #current-set {

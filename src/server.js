@@ -217,7 +217,9 @@ app.all("/status", (req, res) => {
     res.json({
         gameInProgress: global.gameInProgress,
         handwarmers: global.handwarmers,
-        gameMode: global.gameMode
+        gameMode: global.gameMode,
+        // The last known start.gg state and score of recent sets, by set ID, for the Current start.gg set card
+        startggSets: startgg.setStatuses()
     });
 });
 
@@ -554,6 +556,39 @@ app.post("/startgg", async (req, res) => {
     } catch (e) {
         logging.warn(`start.gg request failed - ${e?.message ?? e}`);
         res.status(502).json({ errors: [{ message: e?.message ?? String(e) }] });
+    }
+});
+
+/** A start.gg set route's setId, or null */
+const startggSetId = (req) => {
+    const setId = String(req.body?.setId ?? "").trim();
+    return /^\d{1,20}$/.test(setId) ? setId : null;
+};
+
+// Read a start.gg set's state and score again (the Current start.gg set card)
+app.post("/startgg-set/status", async (req, res) => {
+    const setId = startggSetId(req);
+    if (!setId) {
+        return res.status(400).json({ error: "No setId" });
+    }
+    try {
+        res.json(await startgg.getSetStatus(setId, 3));
+    } catch (e) {
+        res.status(502).json({ error: e?.message ?? String(e) });
+    }
+});
+
+// The Melee page's Clear set: a set in progress on start.gg goes back to not started, with no games
+app.post("/startgg-set/clear", async (req, res) => {
+    const setId = startggSetId(req);
+    if (!setId) {
+        return res.status(400).json({ error: "No setId" });
+    }
+    try {
+        res.json(await startgg.resetInProgressSet(setId));
+    } catch (e) {
+        logging.error(`Failed to reset start.gg set ${setId} - ${e?.message ?? e}`);
+        res.status(502).json({ error: e?.message ?? String(e) });
     }
 });
 
