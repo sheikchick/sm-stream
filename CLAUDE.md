@@ -84,7 +84,7 @@ Search it for the type you need, e.g. `^type Set `, `^input SetFilters`, `^enum 
 
 ## Gotchas
 
-- Filename casing is inconsistent: git tracks `charInfo.js`, `slpTools.js`, `slpWatch.js`, `vodUtils.js`, `recordReplays.js` while the files on disk are lowercase, and `require` calls use yet other spellings (e.g. `./recordlive.js` for `recordLive.js`). Works on Windows' case-insensitive FS but would break on Linux/pkg if casing drifts further — keep `require` paths consistent with the actual file.
+- File names mix cases (`charInfo.js`, `slpTools.js`, `slpWatch.js`, `recordLive.js`, `recordReplays.js`, `vodUtils.js`, but `slpprocess.js`), and Windows and git here (`core.ignorecase`) don't notice a mismatch. Every `require` path, and every script/CSS path in the views, must match the name git tracks exactly (check with `git ls-files`), or it breaks on Linux. To change only a file's case, re-add it in git (`git rm --cached` + `git add`): renaming on disk isn't picked up.
 - All data paths (`data/json/`, `config.json`, `log.txt`) are relative to the process CWD, so run from the repo root.
 - Logging goes through `src/logging.js` (console + `log.txt`, controlled by `File Logging` config), not bare `console.log`.
 - Most server modules use `exports.x = ...` and refer to sibling exports via `this.x`.
