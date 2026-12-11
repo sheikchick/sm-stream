@@ -1,6 +1,6 @@
 {
   "name": "sm-stream",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "automatic melee stream application using slippi, with startgg integration",
   "main": "src/server.js",
   "bin": "src/server.js",
