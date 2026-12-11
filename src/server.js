@@ -17,7 +17,7 @@ const startgg = require("./startgg.js");
 const streams = require("./streams.js");
 const setHistory = require("./set-history.js");
 const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
-const { checkSetStart, test, loadCurrentSet, setHandwarmers } = require("./slpprocess.js");
+const { checkSetStart, test, loadCurrentSet, setHandwarmers, replaceSet, afterSetReplaced } = require("./slpprocess.js");
 //const { recordReplays } = require("./recordReplays.js");
 
 let server;
@@ -174,21 +174,58 @@ app.post("/mode", (req, res) => {
     res.json({ mode: global.mode });
 });
 
+/**
+ * /update-melee's `replace` ({ setId, carry, swap }): the page loaded another start.gg set over
+ * `setId`, in progress on start.gg, and chose to carry its score or reset it. Only applies while
+ * melee.json still has that set and the Update brings another one; otherwise null.
+ */
+const setReplacement = (replace, current, info) => {
+    const setId = String(replace?.setId ?? "");
+    if (!/^\d{1,20}$/.test(setId) || String(current.startgg?.setId ?? "") !== setId
+        || String(info.startgg?.setId ?? "") === setId) {
+        return null;
+    }
+    return { setId, carry: replace.carry === true, swap: replace.swap === true };
+};
+
+// With `replace`, replies { replaced, resetError } once the replaced set is reset on start.gg
 app.post("/update-melee", (req, res) => {
-    const { base, ...info } = req.body ?? {};
+    const { base, replace, ...info } = req.body ?? {};
     setMode(MELEE_MODE);
+    let replaced = null;
     // In the same queue as Slippi's writes, so nothing lands between reading and writing
     updateData(MELEE, (current) => {
         keepSlippiFields(info, current, base);
+        replaced = setReplacement(replace, current, info);
+        if (replaced) {
+            replaceSet(info, current, replaced);
+        }
         // Only a Melee game can start a set (a crews game being played finishes as one)
         if (gameInProgress && global.gameMode === MELEE_MODE) {
             checkSetStart(info);
         }
         return info;
     })
-        .then(() => {
+        .then(async (written) => {
             logging.log("Updated melee.json")
-            res.sendStatus(200);
+            if (!replace) {
+                return res.sendStatus(200);
+            }
+            if (!replaced) {
+                return res.json({ replaced: false, resetError: null });
+            }
+            logging.log(`Replaced start.gg set ${replaced.setId} with ${written.startgg.setId}, `
+                + (replaced.carry ? "carrying its score" : "from 0-0"));
+            // Written first, so a game ending now is reported to the new set, not the old one again
+            let resetError = null;
+            try {
+                await startgg.resetInProgressSet(replaced.setId);
+            } catch (e) {
+                resetError = e?.message ?? String(e);
+                logging.error(`Failed to reset the replaced start.gg set ${replaced.setId}; reset it on start.gg - ${resetError}`);
+            }
+            afterSetReplaced(written, replaced.carry);
+            res.json({ replaced: true, resetError });
         })
         .catch(() => {
             res.sendStatus(500);
@@ -583,14 +620,17 @@ const startggSetId = (req) => {
     return /^\d{1,20}$/.test(setId) ? setId : null;
 };
 
-// Read a start.gg set's state and score again (the Current start.gg set card)
+// Read a start.gg set's state and score again (the Current start.gg set card), and whether it's on
+// the stream the app put it on (which resetting it would take it off)
 app.post("/startgg-set/status", async (req, res) => {
     const setId = startggSetId(req);
     if (!setId) {
         return res.status(400).json({ error: "No setId" });
     }
     try {
-        res.json(await startgg.getSetStatus(setId, 3));
+        const status = await startgg.getSetStatus(setId, 3);
+        const assigned = await streams.assignedStream(setId).catch(() => null);
+        res.json({ ...status, onAppStream: !!status.streamId && assigned === status.streamId });
     } catch (e) {
         res.status(502).json({ error: e?.message ?? String(e) });
     }

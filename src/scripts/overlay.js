@@ -513,15 +513,8 @@ function showSets(up, showButtons) {
 	}
 }
 
-function loadSet(x) {
-	const BLANKPLAYER = {
-		slug: "",
-		name: "",
-		prefix: "",
-
-	}
-	startggSwapped = false;
-
+/** Load a set from the start.gg set list, asking first if it replaces a set in progress on start.gg */
+async function loadSet(x) {
 	let setID = parseInt($(`#set${x}`).attr("set-index"))
 	let set = sets[setID]
 
@@ -529,6 +522,22 @@ function loadSet(x) {
 	if (!set.player1.data[0] || !set.player2.data[0]) {
 		return
 	}
+	// As the list shows them, which can change page while the dialog is open
+	const names = [$(`#set${x}-name1`).text(), $(`#set${x}-name2`).text()]
+	const team = (player) => player.data.slice(0, 2).map(({ slug, name }) => ({ slug, name }))
+	await confirmSetReplace({ setId: set.id, round: set.round, teams: [team(set.player1), team(set.player2)] },
+		() => applySet(set, names), $(`#set${x}-button`))
+}
+
+/** Fill the page with a set from the start.gg set list */
+function applySet(set, [name1, name2]) {
+	const BLANKPLAYER = {
+		slug: "",
+		name: "",
+		prefix: "",
+
+	}
+	startggSwapped = false;
 
 	//p1
 	let p1Data = set.player1.data[0]
@@ -598,8 +607,8 @@ function loadSet(x) {
 	$("#startgg-p2-entrant").text(set.player2.entrantId)
 	$("#startgg-set-id").text(set.id)
 
-	$("#startgg-p1-name").text($(`#set${x}-name1`).text())
-	$("#startgg-p2-name").text($(`#set${x}-name2`).text())
+	$("#startgg-p1-name").text(name1)
+	$("#startgg-p2-name").text(name2)
 	$("#startgg-set-round").text(set.round)
 
 	$(".no-set").hide()

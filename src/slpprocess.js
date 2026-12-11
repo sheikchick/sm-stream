@@ -74,6 +74,8 @@ const tracksSet = (info) => {
 let setRecording = "";
 let setInProgress = false;
 let heldVod = null;
+// When the Melee game being played started (Date.now()), for a set started by an Update during it
+let gameStartedAt = 0;
 
 const saveCurrentSet = () => writeData(CURRENTSET, {
     inProgress: setInProgress,
@@ -188,8 +190,10 @@ exports.checkSetStart = (() => {
                 saveCurrentSet();
 
                 if (isGameStart || !global.timecode) {
+                    // An Update during a game starts the set at that game's start
+                    const sinceGameStart = !isGameStart && gameStartedAt ? Date.now() - gameStartedAt : 0;
                     getTimecode().then(async (timecode) => {
-                        global.timecode = recordLive.timecodeOffset(timecode, -5000); //start the auto recording 5 seconds earlier
+                        global.timecode = recordLive.timecodeOffset(timecode, -5000 - sinceGameStart); //start the auto recording 5 seconds earlier
                         setRecording = await currentRecording();
                         saveCurrentSet();
                     });
@@ -198,6 +202,58 @@ exports.checkSetStart = (() => {
         }
     };
 })();
+
+/** A game as saved, with its teams the other way round */
+const swapGameTeams = (game) => ({ ...game, team1: game.team2, team2: game.team1, winner: 3 - game.winner });
+
+/** Whether a Melee game that counts is being played (not a crews game or handwarmers) */
+const meleeGameCounting = () => global.gameInProgress && global.gameMode !== CREWS_MODE && !global.handwarmers;
+
+/**
+ * The Melee page replaced the set being played, in progress on start.gg, with another start.gg
+ * set (/update-melee's `replace`). Runs in that Update's melee.json change, before checkSetStart.
+ * Carrying the score keeps the games, swapped with the score when the new set has the teams the
+ * other way round. Resetting it drops them and the VOD start, so the new set's is taken when its
+ * first game starts (during a game, at that game's start: checkSetStart).
+ * @param {object} info     melee.json as the page sent it, changed here
+ * @param {object} current  melee.json before the Update
+ * @param {{carry: boolean, swap: boolean}} options
+ */
+exports.replaceSet = (info, current, { carry, swap }) => {
+    if (carry) {
+        const scores = [current.team1.score, current.team2.score];
+        [info.team1.score, info.team2.score] = swap ? scores.reverse() : scores;
+        if (swap) {
+            currentSet = currentSet.map(swapGameTeams);
+        }
+    } else {
+        info.team1.score = 0;
+        info.team2.score = 0;
+        currentSet = [];
+        global.timecode = "";
+        setRecording = "";
+        setInProgress = false;
+    }
+    saveCurrentSet();
+};
+
+/**
+ * After replaceSet, with "Report games in progress": a set whose score was carried, or whose first
+ * game is being played, is marked in progress (and put on the stream) now, as its first game
+ * would have; a carried score's games are reported to it. Otherwise its first game does that.
+ * @param {object} info  melee.json as written
+ */
+exports.afterSetReplaced = (info, carry) => {
+    if (!reportsInProgress() || !tracksSet(info) || !info.startgg.setId || !(carry || meleeGameCounting())) {
+        return;
+    }
+    startgg.markSetInProgress(info.startgg.setId)
+        .catch((e) => logging.error(`Failed to mark start.gg set ${info.startgg.setId} as in progress - ${e?.message ?? e}`));
+    if (carry && currentSet.length) {
+        startgg.reportGamesInProgress(startggSetData(info, [...currentSet]), info.startgg.startggSwapped)
+            .catch((e) => logging.error(`Failed to report the games so far to start.gg - ${e?.message ?? e}`));
+    }
+};
 
 /**
  * A reported Grand Final that the losers-side player won goes to a reset: load the reset's
@@ -547,7 +603,10 @@ exports.gameStart = async (source) => {
     global.handwarmers = false;
 
     //Change scene to GameScene if game has been played for less than 10 seconds to avoid mismatched scenes when streaming Netplay
-    if (game.getStats()?.playableFrameCount < 600) {
+    const framesPlayed = game.getStats()?.playableFrameCount;
+    // Read part-way through (e.g. after a restart), the game started that many frames ago
+    gameStartedAt = Date.now() - (framesPlayed ?? 0) * 1000 / 60;
+    if (framesPlayed < 600) {
         if (!slpTools.hasCPU(settings) || config["Slippi"]["Debug Mode"] === "true") {
             changeScene(config["OBS"]["Scenes"]["Game scene"])
         }

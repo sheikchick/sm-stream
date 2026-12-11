@@ -137,3 +137,112 @@ function startggQuery(query, variables = {}, priority = 3, signal = undefined) {
 		signal,
 	}).then((res) => res.json())
 }
+
+/**
+ * A dialog over the darkened page offering a few choices, each a card that can show what it leads
+ * to. Esc, a click on the darkened page and the `cancel` choice close it without onChoose.
+ * @param {object} options
+ * @param {string} options.title
+ * @param {string} [options.text]  a line under the title
+ * @param {{value: string, label: string, body?: (string|Node|jQuery), note?: string, cancel?: boolean}[]} options.choices
+ *   `body` shows what the choice leads to (text, or elements) and `note` a warning under it. The
+ *   cancel choice has focus when the dialog opens.
+ * @param {(value: string) => Promise<string|void>} [options.onChoose]  runs for any other choice,
+ *   with that choice shown as busy. Resolving closes the dialog, or, with a string, shows it as a
+ *   notice to close; rejecting shows the error and lets a choice be made again.
+ * @returns {Promise<string>} the choice made (the cancel choice's value on Esc or a click outside)
+ */
+function openChoiceDialog({ title, text, choices, onChoose }) {
+	return new Promise((resolve) => {
+		const opener = document.activeElement
+		const cancelChoice = choices.find((choice) => choice.cancel)
+		const titleId = `dialog-title-${Date.now()}`
+		const $backdrop = $('<div class="dialog-backdrop"></div>')
+		const $dialog = $('<div class="dialog" role="dialog" aria-modal="true"></div>')
+			.attr("aria-labelledby", titleId).appendTo($backdrop)
+		$('<h2 class="dialog__title"></h2>').attr("id", titleId).text(title).appendTo($dialog)
+		if (text) {
+			$('<p class="dialog__text"></p>').text(text).appendTo($dialog)
+		}
+		const $choices = $('<div class="dialog__choices"></div>').appendTo($dialog)
+		const $message = $('<p class="dialog__message" role="alert" hidden></p>').appendTo($dialog)
+		const $footer = $('<div class="dialog__footer" hidden></div>').appendTo($dialog)
+		const $close = $('<button type="button" class="btn">Close</button>').appendTo($footer)
+
+		// Everything else on the page can't be clicked or tabbed to while it's open
+		const $others = $("body").children().filter((_, el) => !el.inert)
+		let busy = false
+		let chosen = cancelChoice?.value
+		const close = () => {
+			$(document).off("keydown.choiceDialog")
+			$others.each((_, el) => { el.inert = false })
+			$backdrop.remove()
+			opener?.focus?.()
+			resolve(chosen)
+		}
+
+		const choose = async (choice, $card) => {
+			if (busy) {
+				return
+			}
+			chosen = choice.value
+			if (choice.cancel || !onChoose) {
+				close()
+				return
+			}
+			busy = true
+			$message.prop("hidden", true)
+			$choices.children().prop("disabled", true)
+			flashState($card, "busy", 0)
+			try {
+				const notice = await onChoose(choice.value)
+				if (!notice) {
+					close()
+					return
+				}
+				$choices.prop("hidden", true)
+				$message.removeAttr("data-tone").text(notice).prop("hidden", false)
+				$footer.prop("hidden", false)
+				$close.trigger("focus")
+			} catch (error) {
+				chosen = cancelChoice?.value
+				$message.attr("data-tone", "err").text(error?.message || String(error)).prop("hidden", false)
+				$choices.children().prop("disabled", false)
+				flashState($card, "")
+				$card.trigger("focus")
+			}
+			busy = false
+		}
+
+		for (const choice of choices) {
+			const $card = $('<button type="button" class="dialog__choice"></button>').appendTo($choices)
+			$('<span class="dialog__choice-label"></span>').text(choice.label).appendTo($card)
+			if (choice.body) {
+				$('<span class="dialog__choice-body"></span>')
+					.append(typeof choice.body === "string" ? document.createTextNode(choice.body) : choice.body)
+					.appendTo($card)
+			}
+			if (choice.note) {
+				$('<span class="dialog__choice-note"></span>').text(choice.note).appendTo($card)
+			}
+			$card.on("click", () => choose(choice, $card))
+		}
+		$close.on("click", close)
+		$backdrop.on("click", (e) => {
+			if (e.target === e.currentTarget && !busy) {
+				close()
+			}
+		})
+		$(document).on("keydown.choiceDialog", (e) => {
+			if (e.key === "Escape" && !busy) {
+				e.preventDefault()
+				close()
+			}
+		})
+
+		$others.each((_, el) => { el.inert = true })
+		$backdrop.appendTo("body")
+		const focusIndex = Math.max(0, choices.indexOf(cancelChoice))
+		$choices.children().eq(focusIndex).trigger("focus")
+	})
+}

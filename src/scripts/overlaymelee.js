@@ -1,6 +1,14 @@
 const GAME = "melee"
 
-function update() {
+/**
+ * Send the page to melee.json (the Update button).
+ * @param {object} [options]
+ * @param {{setId: string, carry: boolean, swap: boolean}} [options.replace]  the set this replaces, in
+ *   progress on start.gg (confirmSetReplace): the server resets it there before replying
+ * @returns {Promise<object|null>} with replace, the server's reply ({ replaced, resetError }); rejects if
+ *   the Update failed. Without, null.
+ */
+function update({ replace } = {}) {
 	const updateController = new AbortController()
 	// Show "Updated" / "Error" for 2s, then the pending-changes label again
 	const showUpdateResult = (state, text) => {
@@ -12,8 +20,8 @@ function update() {
 	const updateTimeout = setTimeout(() => {
 		updateController.abort()
 		showUpdateError()
-	}, 5000);
-	fetch("/update-melee", {
+	}, replace ? REPLACE_TIMEOUT_MS : 5000);
+	return fetch("/update-melee", {
 		method: 'POST',
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({
@@ -104,7 +112,8 @@ function update() {
 			tournament: $("#tournament-change").val(),
 			isDoubles,
 			bestOf: bestOfValue,
-			base: slippiBase()
+			base: slippiBase(),
+			replace
 		}),
 		signal: updateController.signal
 	}).then((response) => {
@@ -113,15 +122,23 @@ function update() {
 		}
 		clearTimeout(updateTimeout)
 		showUpdateResult("ok", "Updated")
+		return replace ? response.json() : null
 	}).catch((e) => {
-		if (updateController.signal.aborted) {
-			return // the timeout already showed the error
+		// The timeout already showed the error
+		if (!updateController.signal.aborted) {
+			clearTimeout(updateTimeout)
+			console.error(e)
+			showUpdateError()
 		}
-		clearTimeout(updateTimeout)
-		console.error(e)
-		showUpdateError()
+		if (replace) {
+			throw updateController.signal.aborted ? Object.assign(new Error("The app didn't answer in time"), { timedOut: true }) : e
+		}
+		return null
 	})
 }
+
+// An Update that replaces a set waits for start.gg to reset it, behind any other start.gg requests
+const REPLACE_TIMEOUT_MS = 90000
 
 
 /**
@@ -171,6 +188,107 @@ function showStartggSet(startgg) {
 	$("#startgg-set-round").text(startgg.round || "")
 	$("#startgg-set-id").text(startgg.setId || "")
 	$("#current-set-wrapper-info>.wrapper").show()
+}
+
+/* REPLACING A SET IN PROGRESS */
+
+/** A team's names as shown, "A / B" in doubles */
+const teamNames = (players) => players.map((p) => p.name).filter(Boolean).join(" / ") || "?"
+
+/** Who a team is: its players' slugs (names for players with none), in any order */
+const teamKey = (players) => players.map((p) => String(p?.slug || p?.name || "").trim().toLowerCase()).sort().join("|")
+
+/** A set as a choice of the replace dialog shows it: its round, then its teams with the score between them */
+function setOutcome(round, [name1, name2], [score1, score2]) {
+	const $line = $('<span class="set-outcome__line"></span>').append(
+		$("<span></span>").text(name1),
+		$('<span class="set-outcome__score"></span>').text(`${score1}-${score2}`),
+		$("<span></span>").text(name2))
+	return $('<span class="set-outcome__round"></span>').text(round || " ").add($line)
+}
+
+/**
+ * Load a start.gg set (fill the page with it through `apply`). If it replaces the set in melee.json
+ * while that set is in progress on start.gg, first ask whether to keep that set, or replace it and
+ * carry its score over or reset it. Replacing sends the Update straight away, and the server resets
+ * the old set on start.gg as Clear set does, taking it off the stream if the app put it there.
+ * @param {{setId: string, round: string, teams: {slug: string, name: string}[][]}} incoming  the set
+ *   as it will be loaded, team 1 first
+ * @param {() => void} apply
+ * @param {jQuery} [$button]  shown as busy while the old set's state is read
+ * @returns {Promise<boolean>} whether the set was loaded
+ */
+async function confirmSetReplace(incoming, apply, $button) {
+	const oldSetId = String(info?.startgg?.setId ?? "")
+	if (!oldSetId || oldSetId === String(incoming.setId)) {
+		apply()
+		return true
+	}
+	let status = null
+	if ($button) {
+		flashState($button, "busy", 0)
+	}
+	try {
+		status = await requestSetStatus(oldSetId)
+	} catch (error) {
+		console.error("Couldn't read the current set's state from start.gg:", error)
+		// The card's last known state, if it shows that set
+		status = String(shownSetStatus?.setId) === oldSetId ? shownSetStatus : null
+	}
+	if ($button) {
+		flashState($button, "")
+	}
+	if (status?.state !== SET_STATE_IN_PROGRESS || String(info?.startgg?.setId ?? "") !== oldSetId) {
+		apply()
+		return true
+	}
+
+	const oldTeams = [info.team1, info.team2].map((team) => team.players.slice(0, info.isDoubles ? 2 : 1))
+	const oldScores = [info.team1.score, info.team2.score]
+	const oldNames = oldTeams.map(teamNames)
+	const newNames = incoming.teams.map(teamNames)
+	// The new set has the same teams the other way round: the score carries over with its players
+	const [new1, new2] = incoming.teams.map(teamKey)
+	const swap = new1 === teamKey(oldTeams[1]) && new2 === teamKey(oldTeams[0]) && new1 !== new2
+	const carried = swap ? [oldScores[1], oldScores[0]] : oldScores
+	const oldSet = `${oldNames[0]} vs ${oldNames[1]}`
+	const newSet = `${newNames[0]} vs ${newNames[1]}`
+	const resetNote = `${oldSet} will be reset on start.gg`
+		// A non-breaking hyphen keeps the score on one line
+		+ (oldScores[0] + oldScores[1] ? ` (${oldScores[0]}‑${oldScores[1]} removed)` : "")
+		+ (status.onAppStream ? " and taken off the stream" : "")
+
+	const choice = await openChoiceDialog({
+		title: "Replace the current start.gg set?",
+		text: `with ${incoming.round ? `${incoming.round}: ` : ""}${newSet}`,
+		choices: [
+			{ value: "keep", label: "Keep current set", cancel: true, body: setOutcome(info.round, oldNames, oldScores) },
+			{ value: "carry", label: "Replace and carry score", body: setOutcome(incoming.round, newNames, carried), note: resetNote },
+			{ value: "reset", label: "Replace and reset score", body: setOutcome(incoming.round, newNames, [0, 0]), note: resetNote }
+		],
+		onChoose: async (value) => {
+			const carry = value === "carry"
+			apply()
+			const [score1, score2] = carry ? carried : [0, 0]
+			$("#p1-score-change").val(score1)
+			$("#p2-score-change").val(score2)
+			let result
+			try {
+				result = await update({ replace: { setId: oldSetId, carry, swap } })
+			} catch (error) {
+				throw new Error(error?.timedOut
+					? "The app didn't answer in time. Check its log to see whether the set was replaced."
+					: `Couldn't send the Update, so nothing was replaced. ${newSet} is filled in but not sent.`)
+			}
+			if (!result?.replaced) {
+				return `${newSet} is loaded. The app had already moved off ${oldSet}, so it wasn't reset on start.gg.`
+			}
+			if (result.resetError) {
+				return `${newSet} is loaded, but ${oldSet} couldn't be reset on start.gg (${result.resetError}). Reset it there.`
+			}
+		}
+	})
+	return choice !== "keep"
 }
 
 function loadInitialChanges() {

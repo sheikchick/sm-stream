@@ -1202,3 +1202,25 @@ input.name {
 		--flag-picker-width: 3em;
 	}
 }
+
+/* A set as a choice of the replace-set dialog shows it (setOutcome, overlaymelee.js) */
+.set-outcome__round {
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+.set-outcome__line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: center;
+	gap: 0 var(--space-2);
+	font-size: var(--fs-lg);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+
+.set-outcome__score {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
