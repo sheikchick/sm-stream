@@ -824,6 +824,12 @@ exports.gameEnd = async ({ game, settings, teams, mode }) => {
         winner: winnerPlayerNumber
     });
 
+    // Friendlies (or any round checkSetStart doesn't track) keep their score only: no set is
+    // saved or reported, and their games stay out of the next set's
+    if (!tracksSet(info)) {
+        return;
+    }
+
     currentSet.push(gameData);
     saveCurrentSet();
 
@@ -831,7 +837,7 @@ exports.gameEnd = async ({ game, settings, teams, mode }) => {
     // stays in progress; the last game is reported with the set (checkSetEnd)
     const firstTo = getFirstTo(info.bestOf);
     const setEnded = info.team1.score >= firstTo || info.team2.score >= firstTo;
-    if (!setEnded && reportsInProgress() && tracksSet(info) && info.startgg.setId) {
+    if (!setEnded && reportsInProgress() && info.startgg.setId) {
         startgg.reportGamesInProgress(startggSetData(info, [...currentSet]), info.startgg.startggSwapped)
             .catch((e) => logging.error(`Failed to report the game to start.gg - ${e?.message ?? e}`));
     }
