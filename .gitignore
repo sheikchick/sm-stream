@@ -62,12 +62,11 @@ data/database-filters/**
 data/json/tournaments/*
 !data/json/tournaments/sm-test/
 log.txt
-docs/**
+docs/
 # Local settings; created from src/config.default.json when missing (config.js)
 config.json
 .preview/
 tournaments/**
-docs/sample-slp/
 vods/**
 proposed-changes.md
 
