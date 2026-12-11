@@ -663,26 +663,42 @@ async function findStartGGSet(fullRoundTextFilter = "") {
 	}
 	if (foundSet) {
 		console.log("Set found", foundSet)
-		//if #p2-slug is in slot[0], mark it as swapped for startgg (no need to check for doubles or other slots as should not be needed)
-		startggSwapped = foundSet.slots[0].entrant.participants.some((participant) => {
-			return playerSlugs[1] === participant.user?.discriminator
-		})
-		$("#startgg-p1-entrant").text(foundSet.slots[0].entrant.id)
-		$("#startgg-p2-entrant").text(foundSet.slots[1].entrant.id)
-		$("#startgg-set-id").text(foundSet.id)
+		const apply = () => {
+			//if #p2-slug is in slot[0], mark it as swapped for startgg (no need to check for doubles or other slots as should not be needed)
+			startggSwapped = foundSet.slots[0].entrant.participants.some((participant) => {
+				return playerSlugs[1] === participant.user?.discriminator
+			})
+			$("#startgg-p1-entrant").text(foundSet.slots[0].entrant.id)
+			$("#startgg-p2-entrant").text(foundSet.slots[1].entrant.id)
+			$("#startgg-set-id").text(foundSet.id)
 
-		const entrantName = (slot) => slot.entrant.participants.map((p) => p.gamerTag).slice(0, 2).join(" / ")
-		$("#startgg-p1-name").text(entrantName(foundSet.slots[0]))
-		$("#startgg-p2-name").text(entrantName(foundSet.slots[1]))
-		$("#startgg-set-round").text(foundSet.fullRoundText)
-		$("#round-change").val(foundSet.fullRoundText)
+			const entrantName = (slot) => slot.entrant.participants.map((p) => p.gamerTag).slice(0, 2).join(" / ")
+			$("#startgg-p1-name").text(entrantName(foundSet.slots[0]))
+			$("#startgg-p2-name").text(entrantName(foundSet.slots[1]))
+			$("#startgg-set-round").text(foundSet.fullRoundText)
+			$("#round-change").val(foundSet.fullRoundText)
 
-		$(".no-set").hide()
-		$("#current-set-wrapper-info>.wrapper").show()
+			$(".no-set").hide()
+			$("#current-set-wrapper-info>.wrapper").show()
 
+			// Tick the Losers boxes for a Grand Final or its reset
+			fixLosers(foundSet.fullRoundText)
+		}
+		// The Melee page asks first if this replaces a set that's in progress on start.gg
+		if (typeof confirmSetReplace !== "function") {
+			apply()
+		} else {
+			// The set's players are the ones on the page, on the sides they're on
+			const player = (id) => ({ slug: $(`#${id}-slug`).val(), name: $(`#${id}-name`).val() })
+			const teams = isDoubles
+				? [[player("p1"), player("p1d")], [player("p2"), player("p2d")]]
+				: [[player("p1")], [player("p2")]]
+			if (!(await confirmSetReplace({ setId: foundSet.id, round: foundSet.fullRoundText, teams }, apply))) {
+				flashState(button, "")
+				return
+			}
+		}
 		flash("ok", "Set found")
-		// Tick the Losers boxes for a Grand Final or its reset
-		fixLosers(foundSet.fullRoundText)
 	} else {
 		console.log("No set found")
 		flash("err", "Not found")
@@ -772,21 +788,30 @@ function showSetStatus(status) {
 	})
 }
 
+/**
+ * Ask the server to read a set's state from start.gg again
+ * @returns {Promise<{setId: string, state: number, scores: number[], streamId: string, onAppStream: boolean}>}
+ */
+async function requestSetStatus(setId) {
+	const res = await fetch("/startgg-set/status", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ setId })
+	})
+	const status = await res.json().catch(() => null)
+	if (!res.ok) {
+		throw new Error(status?.error || `HTTP ${res.status}`)
+	}
+	return status
+}
+
 /** Ask the server to read a set's state from start.gg again, then show it */
 async function refreshSetStatus(setId) {
 	const request = ++statusRequest
 	statusSetId = setId
 	statusRefreshedAt = Date.now()
 	try {
-		const res = await fetch("/startgg-set/status", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ setId })
-		})
-		const status = await res.json().catch(() => null)
-		if (!res.ok) {
-			throw new Error(status?.error || `HTTP ${res.status}`)
-		}
+		const status = await requestSetStatus(setId)
 		if (request === statusRequest) {
 			showSetStatus(status)
 		}
