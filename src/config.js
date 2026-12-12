@@ -81,8 +81,8 @@ const migrateOutput = (config) => {
 const migrateSlippi = (config) => {
     const slippi = config?.["Slippi"];
     if (!slippi) return;
-    const { "Directory": directory, "Spectator Directory": spectator, ...rest } = slippi;
-    const fileReading = slippi["File Reading"] ?? {};
+    const { "Directory": directory, "Spectator Directory": _spectator, ...rest } = slippi;
+    const { "Spectator Directory": _fileSpectator, ...fileReading } = slippi["File Reading"] ?? {};
     const connection = slippi["Realtime Connection"] ?? {};
     config["Slippi"] = {
         "Realtime": slippi["Realtime"] ?? "false",
@@ -90,7 +90,6 @@ const migrateSlippi = (config) => {
         ...rest,
         "File Reading": {
             "Directory": fileReading["Directory"] ?? directory ?? "",
-            "Spectator Directory": fileReading["Spectator Directory"] ?? spectator ?? "",
             ...fileReading,
         },
         "Realtime Connection": {
