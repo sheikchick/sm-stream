@@ -11,7 +11,8 @@
  * (#p1-* / #p2-*, the same ids as the Melee page so autocomplete, the flag
  * picker and the character picker work unchanged) always shows the active
  * member, and readEditor() copies it back into the draft. Everything else
- * (round, casters, seats, start.gg set) is read from its field on Update.
+ * (round, seats, start.gg set) is read from its field on Update. The casters
+ * are casters.json's, shared with the Melee page (match.js).
  */
 
 const GAME = "melee"
@@ -103,10 +104,6 @@ function buildPayload() {
 	return {
 		team1: toServer(crews[1]),
 		team2: toServer(crews[2]),
-		casters: [1, 2].map((c) => ({
-			name: $(`#caster${c}-name`).val(),
-			pronouns: $(`#caster${c}-pronouns`).val()
-		})),
 		startgg: {
 			entrant1: { id: $("#startgg-p1-entrant").text(), name: $("#startgg-p1-name").text(), score: "" },
 			entrant2: { id: $("#startgg-p2-entrant").text(), name: $("#startgg-p2-name").text(), score: "" },
@@ -133,10 +130,6 @@ function loadInitialChanges() {
 			$("#tournament-change").val(data.tournament)
 			$("#stocks-per-player").text(data.stocksPerPlayer)
 			$("#p1-stocks-change, #p2-stocks-change").attr("max", data.stocksPerPlayer)
-			for (const c of [0, 1]) {
-				$(`#caster${c + 1}-name`).val(data.casters[c].name)
-				$(`#caster${c + 1}-pronouns`).val(data.casters[c].pronouns)
-			}
 			$("#p1-left-seat").attr("index", data.seatOrdering[0])
 			$("#p2-left-seat").attr("index", data.seatOrdering[1])
 			startggSwapped = data.startgg.startggSwapped
@@ -264,7 +257,8 @@ function update() {
 	fetch("/update-crews", {
 		method: 'POST',
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ ...payload, base: crewsBase() }),
+		// The casters go to casters.json (shared with the Melee page), not crews.json
+		body: JSON.stringify({ ...payload, ...castersForUpdate(), base: crewsBase() }),
 		signal: updateController.signal
 	}).then((response) => {
 		if (!response.ok) {
@@ -283,6 +277,7 @@ function update() {
 		renderLive()
 		showUpdateResult("ok", "Updated")
 		refresh()
+		loadCasters().catch(() => { })
 	}).catch((e) => {
 		if (updateController.signal.aborted) {
 			return // the timeout already showed the error
@@ -516,9 +511,14 @@ function renderLive() {
  * button. A changed member counts once, however many of its fields changed.
  */
 function markPendingChanges() {
+	// Also called by match.js when casters.json changes, maybe before crews.json is loaded
+	if (!crews || !savedCrews || !info) {
+		return
+	}
 	const same = (a, b) => String(a ?? "") === String(b ?? "")
 	const checks = []
-	let count = 0
+	// The Commentary panel (casters.json, match.js)
+	let count = markPendingCasters()
 	for (const n of [1, 2]) {
 		const crew = crews[n]
 		const saved = savedCrews[n]
@@ -567,10 +567,6 @@ function markPendingChanges() {
 		["#round-change", !same($("#round-change").val(), info.round)],
 		["#tournament-change", !same($("#tournament-change").val(), info.tournament)],
 		["#stocks-per-player", !same(stocksPerPlayer(), info.stocksPerPlayer)],
-		["#caster1-name", !same($("#caster1-name").val(), info.casters[0].name)],
-		["#caster1-pronouns", !same($("#caster1-pronouns").val(), info.casters[0].pronouns)],
-		["#caster2-name", !same($("#caster2-name").val(), info.casters[1].name)],
-		["#caster2-pronouns", !same($("#caster2-pronouns").val(), info.casters[1].pronouns)],
 		["#p1-left-seat", !same($("#p1-left-seat").attr("index"), info.seatOrdering[0])],
 		["#p2-left-seat", !same($("#p2-left-seat").attr("index"), info.seatOrdering[1])],
 		[".current-set-card", !same($("#startgg-set-id").text(), info.startgg.setId) ||

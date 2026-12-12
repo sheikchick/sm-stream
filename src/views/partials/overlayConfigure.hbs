@@ -302,14 +302,9 @@
 			<h2 class="panel__title" id="casters-title"><i class="fa-solid fa-microphone"></i>Commentary</h2>
 		</header>
 		<div class="panel__body casters">
-			<div class="caster">
-				<input type="text" id="caster1-name" value="" class="caster-name" placeholder="Caster 1 name">
-				<input type="text" id="caster1-pronouns" value="" class="pronouns" placeholder="Pronouns">
-			</div>
-			<div class="caster">
-				<input type="text" id="caster2-name" value="" class="caster-name" placeholder="Caster 2 name">
-				<input type="text" id="caster2-pronouns" value="" class="pronouns" placeholder="Pronouns">
-			</div>
+			<div id="casters" class="casters__list"></div>
+			<button type="button" id="caster-add" class="btn btn--sm btn--ghost casters__add" onclick="addCaster()">
+				<i class="fa-solid fa-user-plus"></i>Add caster</button>
 		</div>
 	</section>
 

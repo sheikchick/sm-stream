@@ -16,7 +16,7 @@ const charInfo = require("./charInfo.js");
 const startgg = require("./startgg.js");
 const streams = require("./streams.js");
 const setHistory = require("./set-history.js");
-const { readData, writeData, updateData, fixCrewsJSON, MELEE, CREWS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
+const { readData, writeData, updateData, normaliseData, loadCasters, updateCasters, MELEE, CREWS, CASTERS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { checkSetStart, test, loadCurrentSet, setHandwarmers, replaceSet, afterSetReplaced } = require("./slpprocess.js");
 //const { recordReplays } = require("./recordReplays.js");
 
@@ -151,6 +151,18 @@ const keepSlippiCrewFields = (info, current, base) => {
     }
 };
 
+/**
+ * The casters sent with a page's Update, into casters.json (data.updateCasters): only those the page
+ * changed. `file` is the page's own file, written next with them. An Update without casters leaves them.
+ */
+const saveCasters = (casters, castersBase, file) => Array.isArray(casters) && casters.length > 0
+    ? updateCasters(casters, castersBase, { skip: file })
+        .catch((e) => {
+            logging.error(`Failed to save casters.json - ${e?.message ?? e}`);
+            throw e;
+        })
+    : Promise.resolve();
+
 /** mode.json (Melee mode when there's no file yet) */
 const readMode = () => readData(MODE);
 
@@ -189,10 +201,16 @@ const setReplacement = (replace, current, info) => {
 };
 
 // With `replace`, replies { replaced, resetError } once the replaced set is reset on start.gg
-app.post("/update-melee", (req, res) => {
-    const { base, replace, ...info } = req.body ?? {};
+app.post("/update-melee", async (req, res) => {
+    // melee.json's casters are a copy of casters.json's, written from `casters` (see updateCasters)
+    const { base, replace, casters, castersBase, ...info } = req.body ?? {};
     setMode(MELEE_MODE);
     let replaced = null;
+    try {
+        await saveCasters(casters, castersBase, MELEE);
+    } catch {
+        return res.sendStatus(500);
+    }
     // In the same queue as Slippi's writes, so nothing lands between reading and writing
     updateData(MELEE, (current) => {
         keepSlippiFields(info, current, base);
@@ -233,9 +251,14 @@ app.post("/update-melee", (req, res) => {
 });
 
 // Replies with crews.json as saved (normalised by fixCrewsJSON), so the page can show exactly that
-app.post("/update-crews", (req, res) => {
-    const { base, ...info } = req.body ?? {};
+app.post("/update-crews", async (req, res) => {
+    const { base, casters, castersBase, ...info } = req.body ?? {};
     setMode(CREWS_MODE);
+    try {
+        await saveCasters(casters, castersBase, CREWS);
+    } catch {
+        return res.sendStatus(500);
+    }
     updateData(CREWS, (current) => {
         keepSlippiCrewFields(info, current, base);
         return info;
@@ -243,7 +266,7 @@ app.post("/update-crews", (req, res) => {
         .then((data) => {
             logging.log("Updated crews.json")
             // updateData returns what was written; send it normalised, as /crews.json serves it
-            res.json(fixCrewsJSON(data));
+            res.json(normaliseData(CREWS, data));
         })
         .catch(() => {
             res.sendStatus(500);
@@ -339,9 +362,9 @@ app.get("/overlay/:name/static/*", (req, res) => {
 // endpoints for data in /data/json
 
 DATAFILES.forEach((f) => {
-    // crews.json and mode.json are always served normalised, so a missing or old-format file still
-    // reads as valid crews / Melee mode
-    if (f === CREWS || f === MODE) {
+    // crews.json, mode.json and casters.json are always served normalised, so a missing or old-format
+    // file still reads as valid crews / Melee mode / casters
+    if (f === CREWS || f === MODE || f === CASTERS) {
         app.all(`/${f}`, (req, res) => {
             readData(f).then((data) => res.json(data));
         });
@@ -734,6 +757,8 @@ async function startApp() {
     // The mode as it was when the app last stopped (no file yet: Melee)
     global.mode = (await readMode()).mode;
     logging.log(`${global.mode === CREWS_MODE ? "Crews" : "Melee"} mode (the last page updated)`);
+    // Before anything writes melee.json or crews.json, so they carry casters.json's casters
+    await loadCasters().catch((e) => logging.error(`Failed to load casters.json - ${e?.message ?? e}`));
     if (preview) {
         const port = process.env.PORT || 5001;
         server = app.listen(port, "127.0.0.1", () => {

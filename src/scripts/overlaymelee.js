@@ -77,16 +77,7 @@ function update({ replace } = {}) {
 				score: parseInt($("#p2-score-change").val()),
 				losers: $("#p2-losers").prop("checked")
 			},
-			casters: [
-				{
-					name: $("#caster1-name").val(),
-					pronouns: $("#caster1-pronouns").val()
-				},
-				{
-					name: $("#caster2-name").val(),
-					pronouns: $("#caster2-pronouns").val()
-				}
-			],
+			...castersForUpdate(),
 			startgg: {
 				entrant1: {
 					id: $("#startgg-p1-entrant").text(),
@@ -122,6 +113,7 @@ function update({ replace } = {}) {
 		}
 		clearTimeout(updateTimeout)
 		showUpdateResult("ok", "Updated")
+		loadCasters().catch(() => { })
 		return replace ? response.json() : null
 	}).catch((e) => {
 		// The timeout already showed the error
@@ -360,12 +352,6 @@ function loadChanges() {
 			}
 			serverIsDoubles = info.isDoubles
 
-			//casters
-			$("#caster1-name").attr("value", info.casters[0].name)
-			$("#caster1-pronouns").attr("value", info.casters[0].pronouns)
-			$("#caster2-name").attr("value", info.casters[1].name)
-			$("#caster2-pronouns").attr("value", info.casters[1].pronouns)
-
 			//load
 			$("#round-actual").text(info.round)
 			$("#best-of-actual").text("Bo" + info.bestOf)
@@ -483,16 +469,6 @@ function fixInfo(info) {
 			"score": info?.team2?.score || 0,
 			"losers": info?.team2?.losers === true,
 		},
-		"casters": [
-			{
-				"name": info?.casters?.[0]?.name || "",
-				"pronouns": info?.casters?.[0]?.pronouns || "",
-			},
-			{
-				"name": info?.casters?.[1]?.name || "",
-				"pronouns": info?.casters?.[1]?.pronouns || "",
-			}
-		],
 		"startgg": {
 			"entrant1": {
 				"id": info?.startgg?.entrant1?.id || "",

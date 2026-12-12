@@ -1,8 +1,10 @@
 /**
  * Shared by the match editors (Melee and Crews): OBS connection, scenes,
  * clips and the output badge, the narrow-screen tabs, the on-stream strip
- * and the Update button label. Pages define obsPort / obsPassword, `info`
- * (the data as last saved) and `pendingCount`, and load this first.
+ * the Commentary panel (casters.json) and the Update button label. Pages
+ * define obsPort / obsPassword, `info` (the data as last saved),
+ * `pendingCount` and markPendingChanges() (which adds markPendingCasters()),
+ * send castersForUpdate() with Update, and load this first.
  */
 
 var obs;
@@ -301,6 +303,142 @@ function toggleLiveStrip(collapsed) {
 	$("#live-toggle").attr("aria-expanded", collapsed ? "false" : "true")
 	localStorage.setItem("liveStripCollapsed", collapsed ? "1" : "0")
 }
+
+/* ---------- Commentary: casters.json, shared by the Melee and Crews pages ---------- */
+
+const CASTERS_MIN = 1
+const CASTERS_MAX = 4
+const CASTER_FIELDS = ["name", "pronouns"]
+// casters.json as last read: what's on stream, sent with Update as `castersBase`
+let savedCasters = null
+
+const sameCaster = (a, b) => CASTER_FIELDS.every((f) => String(a?.[f] ?? "") === String(b?.[f] ?? ""))
+const sameCasterList = (a, b) => a.length === b.length && a.every((c, i) => sameCaster(c, b[i]))
+
+/** The casters as the Commentary panel shows them */
+function readCasters() {
+	return $("#casters .caster").map((i, row) => ({
+		name: $(row).find(".caster-name").val(),
+		pronouns: $(row).find(".pronouns").val()
+	})).get()
+}
+
+function casterRow(caster = {}) {
+	const $row = $('<div class="caster"></div>')
+	$row.append($('<input type="text" class="caster-name" autocomplete="off" spellcheck="false">').val(caster.name ?? ""))
+	$row.append($('<input type="text" class="pronouns" placeholder="Pronouns" autocomplete="off" spellcheck="false" aria-label="Pronouns">')
+		.val(caster.pronouns ?? ""))
+	$row.append($(`<button type="button" class="btn btn--icon btn--sm btn--ghost caster__remove">
+		<i class="fa-solid fa-xmark"></i></button>`).attr({ title: "Remove caster", "aria-label": "Remove caster" }))
+	return $row
+}
+
+/** Number the rows and enable Add / Remove for the 1 to 4 casters allowed */
+function syncCasterRows() {
+	const $rows = $("#casters .caster")
+	$rows.each((i, row) => $(row).find(".caster-name").attr({ placeholder: `Caster ${i + 1} name`, "aria-label": `Caster ${i + 1} name` }))
+	$rows.find(".caster__remove").prop("disabled", $rows.length <= CASTERS_MIN)
+	$("#caster-add").prop("disabled", $rows.length >= CASTERS_MAX)
+}
+
+function renderCasters(list) {
+	$("#casters").empty().append(list.map(casterRow))
+	syncCasterRows()
+}
+
+function addCaster() {
+	if ($("#casters .caster").length >= CASTERS_MAX) {
+		return
+	}
+	const $row = casterRow()
+	$("#casters").append($row)
+	syncCasterRows()
+	$row.find(".caster-name").trigger("focus")
+}
+
+/**
+ * casters.json changed (another page's Update, or this one's): show the new casters wherever this
+ * page still has the old ones. Rows added or removed here keep this page's casters as they are.
+ */
+function followCasters(list) {
+	const draft = readCasters()
+	if (!savedCasters || sameCasterList(draft, savedCasters)) {
+		if (!sameCasterList(draft, list)) {
+			renderCasters(list)
+		}
+	} else if (draft.length === savedCasters.length && list.length === draft.length) {
+		$("#casters .caster").each((i, row) => {
+			for (const [field, selector] of [["name", ".caster-name"], ["pronouns", ".pronouns"]]) {
+				if (String(draft[i][field]) === String(savedCasters[i][field])) {
+					$(row).find(selector).val(list[i][field])
+				}
+			}
+		})
+	}
+	savedCasters = list
+}
+
+/** Read casters.json once */
+function loadCasters() {
+	return fetch("/casters.json", { cache: "no-store" })
+		.then((r) => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
+		.then((data) => {
+			const changed = !savedCasters || !sameCasterList(savedCasters, data.casters)
+			followCasters(data.casters)
+			if (changed) {
+				markPendingChanges()
+			}
+		})
+}
+
+function pollCasters() {
+	loadCasters()
+		.catch((e) => console.log(e))
+		.finally(() => setTimeout(pollCasters, 1000))
+}
+
+/** For an Update's body: the casters and the base the server merges them against (nothing until they're loaded) */
+function castersForUpdate() {
+	return savedCasters ? { casters: readCasters(), castersBase: savedCasters } : {}
+}
+
+/**
+ * Mark the casters that differ from casters.json (for each page's markPendingChanges).
+ * @returns {number} how many changed: each caster edited, added or removed counts once
+ */
+function markPendingCasters() {
+	if (!savedCasters) {
+		return 0
+	}
+	const draft = readCasters()
+	let count = 0
+	$("#casters .caster").each((i, row) => {
+		const was = savedCasters[i]
+		const name = !was || String(draft[i].name) !== String(was.name)
+		const pronouns = !!was && String(draft[i].pronouns) !== String(was.pronouns)
+		$(row).find(".caster-name").toggleClass("is-dirty", name)
+		$(row).find(".pronouns").toggleClass("is-dirty", pronouns)
+		if (name || pronouns) {
+			count++
+		}
+	})
+	const removed = Math.max(savedCasters.length - draft.length, 0)
+	$("#caster-add").toggleClass("is-dirty", removed > 0)
+	return count + removed
+}
+
+$(() => {
+	if (!$("#casters").length) {
+		return
+	}
+	$("#casters").on("click", ".caster__remove", (e) => {
+		if ($("#casters .caster").length > CASTERS_MIN) {
+			$(e.currentTarget).closest(".caster").remove()
+			syncCasterRows()
+		}
+	})
+	pollCasters()
+})
 
 function renderUpdateButton() {
 	const $button = $(".update")

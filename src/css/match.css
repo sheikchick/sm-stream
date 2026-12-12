@@ -752,15 +752,44 @@ input.name {
 
 /* ---------- Match, commentary, stream ---------- */
 
-.casters {
+/* 1 to 4 casters (casters.json, match.js), two to a row where there's room */
+.casters__list {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	gap: var(--space-2) var(--space-3);
+}
+
+/* Four casters: two to a row at most (2x2), one to a row when narrow */
+.casters__list:has(> .caster:nth-child(4)) {
+	grid-template-columns: repeat(auto-fit, minmax(max(260px, calc((100% - var(--space-3)) / 2)), 1fr));
+}
+
+.casters__add {
+	align-self: flex-start;
 }
 
 .caster {
 	display: flex;
+	align-items: center;
 	gap: var(--space-2);
 	min-width: 0;
+}
+
+.caster input {
+	min-width: 0;
+}
+
+.caster__remove {
+	color: var(--subtle);
+}
+
+.caster__remove:not(:disabled):hover {
+	color: var(--err);
+}
+
+/* The last caster can't be removed */
+.caster__remove:disabled {
+	visibility: hidden;
 }
 
 .caster .caster-name {

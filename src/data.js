@@ -14,10 +14,12 @@ exports.REPLAYQUEUE = 'replay-queue.json';
 exports.TOP8 = 'top8.json';
 exports.TOURNAMENTSETS = 'tournament-sets.json';
 exports.STARTGGSTREAMS = 'startgg-streams.json';
+exports.CASTERS = 'casters.json';
 
 exports.DATAFILES = [
     this.MELEE,
     this.CREWS,
+    this.CASTERS,
     this.CURRENTSET,
     this.MODE,
     this.MATCHRESULT,
@@ -35,20 +37,29 @@ const FORMAT = "utf8";
 // Writes to each data file run one at a time, in order. Without this, a read-modify-write (e.g. gameMid
 // setting characters) could interleave with another write (e.g. the UI's Update) and undo it.
 const queues = {};
+// casters.json's casters once loadCasters has run (null before)
+let sharedCasters = null;
 const enqueue = (file, task) => {
     const run = (queues[file] ?? Promise.resolve()).then(task);
     queues[file] = run.catch(() => { });
     return run;
 };
 
-const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(data)
-    : file === this.CREWS ? this.fixCrewsJSON(data)
+// melee.json and crews.json always carry casters.json's casters (see loadCasters)
+const withCasters = (data) => sharedCasters ? { ...data, casters: sharedCasters } : data;
+
+const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(withCasters(data))
+    : file === this.CREWS ? this.fixCrewsJSON(withCasters(data))
+    : file === this.CASTERS ? this.fixCastersJSON(data)
     : file === this.CURRENTSET ? this.fixCurrentSet(data)
     : file === this.MODE ? this.fixMode(data)
     : file === this.STARTGGSTREAMS ? this.fixStartggStreams(data)
     : data;
 
 const serialize = (file, data) => JSON.stringify(normalise(file, data));
+
+/** A data file's data as it is written and read (normalised, melee.json and crews.json with casters.json's casters) */
+exports.normaliseData = normalise;
 
 /**
  * Write via a temp file and rename, so overlays polling the file never see it empty or half-written.
@@ -109,6 +120,109 @@ exports.updateData = async (file, change) => {
 exports.MELEE_MODE = "melee";
 exports.CREWS_MODE = "crews";
 exports.fixMode = (json) => ({ mode: json?.mode === this.CREWS_MODE ? this.CREWS_MODE : this.MELEE_MODE });
+
+/* ---------- Casters: casters.json, shared by the Melee and Crews pages ---------- */
+
+exports.CASTERS_MIN = 1;
+exports.CASTERS_MAX = 4;
+const CASTER_FIELDS = ["name", "pronouns"];
+
+const caster = (c) => Object.fromEntries(CASTER_FIELDS.map((f) => [f, String(c?.[f] ?? "")]));
+
+/** A list of 1 to 4 casters ({ name, pronouns }); anything else reads as two empty ones */
+const casterList = (list) => Array.isArray(list) && list.length >= this.CASTERS_MIN
+    ? list.slice(0, this.CASTERS_MAX).map(caster)
+    : [caster(), caster()];
+
+/** casters.json: { casters: [{ name, pronouns }] }, 1 to 4 of them */
+exports.fixCastersJSON = (json) => ({ casters: casterList(Array.isArray(json) ? json : json?.casters) });
+
+/**
+ * The casters as melee.json and crews.json carry them: all of casters.json's, but at least two, since
+ * overlays written for the old fixed pair read casters[0] and casters[1].
+ */
+const castersCopy = (list) => {
+    const copy = (Array.isArray(list) ? list : []).slice(0, this.CASTERS_MAX).map(caster);
+    while (copy.length < 2) {
+        copy.push(caster());
+    }
+    return copy;
+};
+
+const sameCasters = (a, b) => a.length === b.length && a.every((c, i) => CASTER_FIELDS.every((f) => c[f] === b[i][f]));
+
+/**
+ * The casters an Update writes. `base` is the casters as the page last read them: a page that changed
+ * none of them changes nothing, so a page left open with old casters can't undo another page's edit.
+ * With the same number of casters everywhere, each field still equal to its base keeps the server's
+ * value; otherwise (casters added or removed here or elsewhere) what was sent wins. No base: sent wins.
+ */
+exports.mergeCasters = (sent, base, current) => {
+    sent = casterList(sent);
+    if (!Array.isArray(base)) {
+        return sent;
+    }
+    base = casterList(base);
+    if (sameCasters(sent, base)) {
+        return current;
+    }
+    if (sent.length !== base.length || current.length !== base.length) {
+        return sent;
+    }
+    return sent.map((c, i) => Object.fromEntries(CASTER_FIELDS.map((f) => [f, c[f] === base[i][f] ? current[i][f] : c[f]])));
+};
+
+const fileExists = (file) => stat(this.DIRECTORY + file).then((s) => s.isFile(), () => false);
+
+/** Rewrite melee.json and crews.json (those that exist, other than `skip`) with the shared casters */
+const copyCasters = async (skip) => {
+    for (const file of [this.MELEE, this.CREWS]) {
+        if (file !== skip && await fileExists(file)) {
+            await this.updateData(file, (current) => current);
+        }
+    }
+};
+
+/**
+ * Load casters.json at startup and copy its casters into melee.json and crews.json. With no
+ * casters.json yet, it starts from melee.json's casters (crews.json's if melee.json has none).
+ */
+exports.loadCasters = async () => {
+    let casters;
+    if (await fileExists(this.CASTERS)) {
+        casters = (await this.readData(this.CASTERS)).casters;
+    } else {
+        const named = (json) => Array.isArray(json?.casters) && json.casters.some((c) => String(c?.name ?? "").trim())
+            ? json.casters : null;
+        const raw = async (file) => readFile(this.DIRECTORY + file, FORMAT).then(JSON.parse, () => null);
+        casters = casterList(named(await raw(this.MELEE)) ?? named(await raw(this.CREWS)));
+        await this.writeData(this.CASTERS, { casters });
+        logging.log("Moved the casters into casters.json");
+    }
+    sharedCasters = castersCopy(casters);
+    await copyCasters();
+    return casters;
+};
+
+/**
+ * An Update's casters (see mergeCasters): writes casters.json and, when they changed, melee.json and
+ * crews.json. `skip` is the file the Update writes next anyway (it gets the new casters then).
+ * Must not be awaited inside an updateData of melee.json or crews.json (it queues behind it).
+ * @returns {Promise<object[]>} the casters as saved
+ */
+exports.updateCasters = async (sent, base, { skip } = {}) => {
+    let changed = false;
+    const saved = await this.updateData(this.CASTERS, ({ casters: current }) => {
+        const casters = this.mergeCasters(sent, base, current);
+        changed = !sameCasters(casters, current);
+        return changed ? { casters } : undefined;
+    });
+    if (changed) {
+        sharedCasters = castersCopy(saved.casters);
+        await copyCasters(skip);
+    }
+    return saved.casters;
+};
 
 /**
  * current-set.json: the set being played, kept so a restart mid-set doesn't lose it (see
@@ -174,8 +288,8 @@ exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)
         .then((data) => JSON.parse(data))
         .catch((e) => {
-            // No crews.json, mode.json or startgg-streams.json yet is normal: they read as their defaults until first saved
-            if (e.code === "ENOENT" && (file === this.CREWS || file === this.MODE || file === this.STARTGGSTREAMS)) {
+            // No crews.json, mode.json, startgg-streams.json or casters.json yet is normal: they read as their defaults until first saved
+            if (e.code === "ENOENT" && [this.CREWS, this.MODE, this.STARTGGSTREAMS, this.CASTERS].includes(file)) {
                 file === this.CREWS && logging.debugLog(`No ${file} yet, using its defaults`)
             } else {
                 logging.error(`Failed to open ${file} - ${e}`)
@@ -400,16 +514,8 @@ exports.fixMeleeJSON = (info) => {
             "score": info?.team2?.score || 0,
             "losers": teamLosers(info, "team2")
         },
-        "casters": [
-            {
-                "name": info?.casters?.[0]?.name || "",
-                "pronouns": info?.casters?.[0]?.pronouns || "",
-            },
-            {
-                "name": info?.casters?.[1]?.name || "",
-                "pronouns": info?.casters?.[1]?.pronouns || "",
-            }
-        ],
+        // A copy of casters.json's (normalise puts them in)
+        "casters": castersCopy(info?.casters),
         "startgg": {
             "entrant1": {
                 "id": info?.startgg?.entrant1?.id || "",
@@ -518,10 +624,8 @@ exports.fixCrewsJSON = (info) => {
     return {
         "team1": fixCrew(info?.team1, 1),
         "team2": fixCrew(info?.team2, 2),
-        "casters": [0, 1].map((n) => ({
-            "name": info?.casters?.[n]?.name || "",
-            "pronouns": info?.casters?.[n]?.pronouns || ""
-        })),
+        // A copy of casters.json's (normalise puts them in)
+        "casters": castersCopy(info?.casters),
         "startgg": {
             "entrant1": entrant(info?.startgg?.entrant1),
             "entrant2": entrant(info?.startgg?.entrant2),

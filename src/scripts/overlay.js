@@ -690,11 +690,7 @@ function markPendingChanges() {
 		["#p2-losers", $("#p2-losers").prop("checked") !== info.team2.losers],
 		["#tournament-change", !same($("#tournament-change").val(), info.tournament)],
 		["#best-of-change", !same(bestOfValue, info.bestOf)],
-		[".toggle-doubles", isDoubles !== info.isDoubles],
-		["#caster1-name", !same($("#caster1-name").val(), info.casters[0].name)],
-		["#caster1-pronouns", !same($("#caster1-pronouns").val(), info.casters[0].pronouns)],
-		["#caster2-name", !same($("#caster2-name").val(), info.casters[1].name)],
-		["#caster2-pronouns", !same($("#caster2-pronouns").val(), info.casters[1].pronouns)]
+		[".toggle-doubles", isDoubles !== info.isDoubles]
 	)
 	const seats = ["#p1-left-seat", "#p1-right-seat", "#p2-left-seat", "#p2-right-seat"]
 	seats.forEach((seat, i) => {
@@ -703,7 +699,8 @@ function markPendingChanges() {
 		checks.push([seat, active && !same($(seat).attr("index"), info.seatOrdering[i])])
 	})
 
-	pendingCount = 0
+	// The Commentary panel (casters.json, match.js)
+	pendingCount = markPendingCasters()
 	for (const [el, dirty] of checks) {
 		$(el).toggleClass("is-dirty", dirty)
 		if (dirty) {
