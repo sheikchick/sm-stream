@@ -9,7 +9,7 @@
  * Each POST says what should be true afterwards, so a repeat changes nothing and still answers 200.
  * They run in melee.json's write queue, Slippi's too, and answer once melee.json is written. They
  * are refused (409) in Crews mode, for a set other than the one loaded, and while the set is
- * locked (isLocked), which /status serves as playersLocked.
+ * locked (isLocked: from its first counted game until it ends), which /status serves as playersLocked.
  *
  * Seats are numbered 1 to 4 left to right as the camera sees them, as in seatOrdering. Each tablet
  * has two: 1-2 and 3-4. A "place" is where one player sits: in doubles places 0-3 are seats 1-4, in
@@ -122,6 +122,8 @@ const rebuild = (info, { seating, ports }) => {
 
 const refused = (status, error) => ({ status, error });
 
+const LOCKED = "The set is locked: a game has counted";
+
 /**
  * Put a team at a tablet (`seat` 1 or 3, its first seat), in the camera's order. If they were at the
  * other tablet, whoever was here goes there. Ports stay with the places.
@@ -178,8 +180,10 @@ const choosePort = (info, seat, port) => {
 
 /**
  * Whether the tablets may not change the set, seats or ports: from the set's first counted game
- * until it's finished, and while the loaded set is in progress on start.gg (the app marks it so at
- * its first game's start, with "Report games in progress").
+ * until it's finished. Everything stays open during game 1, even though the app marks the set in
+ * progress on start.gg when it starts ("Report games in progress"): that is when players notice a
+ * wrong name or port. start.gg already having a game of the set reported also locks it, for a set
+ * that was part-played before the app started (games known from setStatuses).
  */
 const isLocked = (info) => {
     const tracking = setTracking();
@@ -187,8 +191,10 @@ const isLocked = (info) => {
     const goal = firstTo(info.bestOf);
     const counted = tracking.inProgress && tracking.games > 0 && score1 + score2 > 0 && score1 < goal && score2 < goal;
     const setId = String(info.startgg.setId || "");
-    const onStartgg = !!setId && startgg.setStatuses()[setId]?.state === startgg.SET_STATE.IN_PROGRESS;
-    return counted || onStartgg;
+    const status = setId ? startgg.setStatuses()[setId] : null;
+    const reported = status?.state === startgg.SET_STATE.IN_PROGRESS
+        && (status.scores ?? []).reduce((sum, games) => sum + (Number(games) || 0), 0) > 0;
+    return counted || reported;
 };
 
 /** For /status: whether the tablets are locked now */
@@ -246,9 +252,10 @@ const loadSet = (info, set, characters) => {
                 prefix: from.prefix,
                 pronouns: from.pronouns,
                 country: fixCountry(from.country),
-                ...(characters[e][i] ?? {}),
+                // During a game Slippi has set each slot's character and port: they stay
+                ...(global.gameInProgress ? {} : characters[e][i] ?? {}),
             });
-            if (isDoubles) {
+            if (isDoubles && !global.gameInProgress) {
                 player.port = e * 2 + i + 1;
             }
         });
@@ -315,7 +322,7 @@ const loadedSetChange = (info, setId, change) => {
         return refused(409, "Another set is loaded");
     }
     if (isLocked(info)) {
-        return refused(409, "The set is locked: a game has counted, or it's in progress on start.gg");
+        return refused(409, LOCKED);
     }
     return change();
 };
@@ -369,12 +376,17 @@ exports.routes = (app) => {
                 return refused(409, "That set can't be loaded: it's finished, or not a 1v1 or 2v2");
             }
             if (isLocked(info)) {
-                return refused(409, "The set is locked: a game has counted, or it's in progress on start.gg");
+                return refused(409, LOCKED);
             }
             const next = loadSet(info, set, characters);
             // As /update-melee: a Melee game being played now counts for the new set
             if (global.gameInProgress && global.gameMode === MELEE_MODE) {
                 checkSetStart(next);
+                const oldSetId = String(info.startgg.setId || "");
+                const old = oldSetId ? `; start.gg set ${oldSetId} stays as it is there (reset it on start.gg if it was marked in progress)` : "";
+                logging.log(global.handwarmers
+                    ? `Start.gg set ${setId} loaded during a game marked as handwarmers: the game isn't scored${old}`
+                    : `Start.gg set ${setId} loaded during a game: the game counts for it${old}`);
             }
             // Marks it in progress on start.gg if that game counts ("Report games in progress")
             return { info: next, after: (written) => afterSetReplaced(written, false) };
