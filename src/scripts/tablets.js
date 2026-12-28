@@ -21,7 +21,7 @@ $(document).ready(function () {
 					refresh()
 					return
 				}
-				$pairing.find(".tablets__expiry").text(`Type it on the tablet within ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`)
+				$pairing.find(".tablets__expiry").text(`Expires in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`)
 			}
 			tick()
 			expiryTimer = setInterval(tick, 1000)

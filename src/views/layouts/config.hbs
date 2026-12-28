@@ -27,7 +27,23 @@
 	{{> footer}}
 	<div class="page">
 		<form id="settings" class="settings" autocomplete="off" novalidate>
-			<div class="settings__panels" id="settings-panels"></div>
+			<div class="settings__panels" id="settings-panels">
+				<!-- Pairing the sm-stream-players tablets (tablets.js). renderSettings (settings.js) moves it in as the last panel; it has no [data-path] fields, so Save ignores it -->
+				<section class="panel tablets" id="tablets-panel">
+					<header class="panel__head">
+						<h2 class="panel__title"><i class="fa-solid fa-tablet-screen-button"></i><span>Player tablets</span></h2>
+					</header>
+					<div class="panel__body">
+						<div class="tablets__pairing" hidden>
+							<span class="tablets__code"></span>
+							<span class="tablets__expiry"></span>
+							<button type="button" class="btn btn--sm btn--ghost tablets__cancel">Cancel</button>
+						</div>
+						<button type="button" class="btn btn--sm tablets__pair"><i class="fa-solid fa-link"></i><span>Pair a tablet</span></button>
+						<ul class="tablets__list"></ul>
+					</div>
+				</section>
+			</div>
 			<div class="action-bar">
 				<button type="submit" class="btn update" disabled>
 					<i class="fa-solid fa-floppy-disk"></i>
@@ -35,22 +51,6 @@
 				</button>
 			</div>
 		</form>
-		<!-- Pairing the sm-stream-players tablets (tablets.js), outside the form: nothing here is saved with Save -->
-		<section class="panel tablets" id="tablets-panel">
-			<header class="panel__head">
-				<h2 class="panel__title"><i class="fa-solid fa-tablet-screen-button"></i><span>Player tablets</span></h2>
-			</header>
-			<div class="panel__body">
-				<p class="field__hint">Tablets at the setup can load sets, seats and ports. They reach nothing else, with or without a remote password.</p>
-				<div class="tablets__pairing" hidden>
-					<span class="tablets__code"></span>
-					<span class="tablets__expiry"></span>
-					<button type="button" class="btn btn--sm btn--ghost tablets__cancel">Cancel</button>
-				</div>
-				<button type="button" class="btn btn--sm tablets__pair"><i class="fa-solid fa-link"></i><span>Pair a tablet</span></button>
-				<ul class="tablets__list"></ul>
-			</div>
-		</section>
 	</div>
 </body>
 

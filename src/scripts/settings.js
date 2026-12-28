@@ -82,6 +82,8 @@ function getSettings() {
 
 function renderSettings(settings) {
 	let inputCount = 0
+	// The Player tablets panel (tablets.js) isn't a setting: kept, with its handlers, and put back last
+	const $tablets = $("#tablets-panel").detach()
 	const $panels = $("#settings-panels").empty()
 
 	function fieldElement(key, value, path) {
@@ -166,6 +168,7 @@ function renderSettings(settings) {
 			)
 		)
 	}
+	$panels.append($tablets)
 	syncRequiredSettings()
 	markPendingChanges()
 }

@@ -176,11 +176,6 @@
 
 /* ---------- Player tablets (tablets.js) ---------- */
 
-.tablets {
-	max-width: 360px;
-	margin-top: var(--space-3);
-}
-
 .tablets__pairing {
 	display: flex;
 	align-items: baseline;
