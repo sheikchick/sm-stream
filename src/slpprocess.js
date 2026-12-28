@@ -124,6 +124,9 @@ const releaseHeldVod = (reason) => {
         .catch((e) => logging.error(`Failed to save the Grand Final's VOD - ${e?.message ?? e}`));
 };
 
+/** The set being tracked: whether it has started and not been saved yet, and how many games it has counted */
+exports.setTracking = () => ({ inProgress: setInProgress, games: currentSet.length });
+
 /** Pick up the set that was being played when the app last stopped */
 exports.loadCurrentSet = async () => {
     // No file yet: nothing to carry on (readData would log a missing file as an error)

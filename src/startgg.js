@@ -27,6 +27,7 @@ const REPORTED_SET_FIELDS = "id round fullRoundText state slots { entrant { id n
 const SET_FIELDS = `${REPORTED_SET_FIELDS} games { winnerId } stream { id }`;
 // A tournament's streams, as streams.js matches and keeps them
 const STREAM_FIELDS = "id enabled streamName streamSource streamId";
+exports.STREAM_FIELDS = STREAM_FIELDS;
 
 // start.gg set states (Set.state; not in the schema)
 const SET_STATE = { NOT_STARTED: 1, IN_PROGRESS: 2, COMPLETED: 3, CALLED: 6 };

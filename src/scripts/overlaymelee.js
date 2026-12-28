@@ -134,8 +134,8 @@ const REPLACE_TIMEOUT_MS = 90000
 
 
 /**
- * The values Slippi sets (scores, characters, singles/doubles) as this page last read them, which its
- * fields were filled from. The server keeps its own value for any field still equal to its base, so an
+ * The values Slippi sets (scores, characters, singles/doubles), and those the player tablets set (names,
+ * seats, ports, the set), as this page last read them, which its fields were filled from. The server keeps its own value for any field still equal to its base, so an
  * Update sent just after a game can't undo what Slippi wrote in the meantime (see /update-melee).
  */
 function slippiBase() {
@@ -151,7 +151,9 @@ function slippiBase() {
 	return {
 		team1: { score: score(1), players: [character("p1"), character("p1d")] },
 		team2: { score: score(2), players: [character("p2"), character("p2d")] },
-		isDoubles: serverIsDoubles ?? null
+		isDoubles: serverIsDoubles ?? null,
+		// Names, seats, ports and the set, which the player tablets change (followServerFields)
+		fields: serverFields ?? null
 	}
 }
 
@@ -161,6 +163,131 @@ let serverSetId
 let serverIsDoubles
 // team1/team2 losers in melee.json when the page last read them, to spot the server changing them
 let serverLosers
+// The fields the player tablets change, as melee.json had them when the page last read it (followServerFields)
+let serverFields
+
+/* FOLLOWING THE PLAYER TABLETS */
+
+// The player fields of each slot that the tablets change, by field id prefix
+const TABLET_SLOTS = [["p1", "team1", 0], ["p1d", "team1", 1], ["p2", "team2", 0], ["p2d", "team2", 1]]
+const TABLET_PLAYER_FIELDS = ["slug", "name", "prefix", "pronouns", "country"]
+const SEAT_IDS = ["#p1-left-seat", "#p1-right-seat", "#p2-left-seat", "#p2-right-seat"]
+
+/** The fields the player tablets change (src/players.js), from /melee.json as served */
+function tabletFields(raw) {
+	const text = (value) => String(value ?? "")
+	const players = {}
+	for (const [id, team, i] of TABLET_SLOTS) {
+		const player = raw?.[team]?.players?.[i] ?? {}
+		players[id] = Object.fromEntries(TABLET_PLAYER_FIELDS.map((field) => [field, text(player[field])]))
+	}
+	const startgg = raw?.startgg ?? {}
+	return {
+		players,
+		seatOrdering: [0, 1, 2, 3].map((i) => text(raw?.seatOrdering?.[i])),
+		startggSwapped: startgg.startggSwapped === true,
+		startgg: {
+			entrant1: { id: text(startgg.entrant1?.id), name: text(startgg.entrant1?.name) },
+			entrant2: { id: text(startgg.entrant2?.id), name: text(startgg.entrant2?.name) },
+			round: text(startgg.round),
+			setId: text(startgg.setId)
+		},
+		round: text(raw?.round),
+		tournament: text(raw?.tournament),
+		bestOf: text(raw?.bestOf)
+	}
+}
+
+/** The same fields as the page shows them now */
+function pageTabletFields() {
+	const players = {}
+	for (const [id] of TABLET_SLOTS) {
+		players[id] = {
+			slug: String($(`#${id}-slug`).val() ?? ""),
+			name: String($(`#${id}-name`).val() ?? ""),
+			prefix: String($(`#${id}-prefix`).val() ?? ""),
+			pronouns: String($(`#${id}-pronouns`).val() ?? ""),
+			country: String($(`#${id}-flag`).val() ?? "")
+		}
+	}
+	return {
+		players,
+		seatOrdering: SEAT_IDS.map((seat) => String($(seat).attr("index") ?? "")),
+		startggSwapped: startggSwapped === true,
+		startgg: {
+			entrant1: { id: $("#startgg-p1-entrant").text(), name: $("#startgg-p1-name").text() },
+			entrant2: { id: $("#startgg-p2-entrant").text(), name: $("#startgg-p2-name").text() },
+			round: $("#startgg-set-round").text(),
+			setId: $("#startgg-set-id").text()
+		},
+		round: String($("#round-change").val() ?? ""),
+		tournament: String($("#tournament-change").val() ?? ""),
+		bestOf: String(bestOfValue)
+	}
+}
+
+/**
+ * A player tablet (or the server) changed names, seats, ports or the set in melee.json: show each
+ * changed field that wasn't edited here, as Slippi's changes are shown, so an Update doesn't send
+ * the old value back. An edited field keeps the edit (and the Update's `base` tells the server so).
+ */
+function followServerFields(raw) {
+	const now = tabletFields(raw)
+	const was = serverFields
+	serverFields = now
+	if (!was) {
+		return
+	}
+	const page = pageTabletFields()
+	const follows = (server, before, shown) => server !== before && shown === before
+	for (const [id] of TABLET_SLOTS) {
+		for (const field of TABLET_PLAYER_FIELDS) {
+			const server = now.players[id][field]
+			if (!follows(server, was.players[id][field], page.players[id][field])) {
+				continue
+			}
+			if (field === "country") {
+				$(`#${id}-flag`).val(server).change()
+			} else {
+				$(`#${id}-${field}`).val(server)
+			}
+		}
+	}
+	SEAT_IDS.forEach((seat, i) => {
+		if (follows(now.seatOrdering[i], was.seatOrdering[i], page.seatOrdering[i])) {
+			$(seat).attr("index", now.seatOrdering[i])
+		}
+	})
+	if (follows(now.startggSwapped, was.startggSwapped, page.startggSwapped)) {
+		startggSwapped = now.startggSwapped
+	}
+	if (follows(JSON.stringify(now.startgg), JSON.stringify(was.startgg), JSON.stringify(page.startgg))) {
+		showStartggSet(raw.startgg)
+	}
+	if (follows(now.round, was.round, page.round)) {
+		$("#round-change").val(now.round)
+		syncLosersEnabled()
+	}
+	if (follows(now.tournament, was.tournament, page.tournament)) {
+		$("#tournament-change").val(now.tournament)
+	}
+	if (follows(now.bestOf, was.bestOf, page.bestOf)) {
+		changeBestOf(now.bestOf)
+	}
+}
+
+// The Phase list picks the bracket the player tablets list sets from (src/player-sets.js)
+$(document).on("change", "#phases", function () {
+	const phaseGroupId = $(this).val()
+	if (!/^\d+$/.test(String(phaseGroupId ?? "")) || phaseGroupId === "0") {
+		return
+	}
+	fetch("/players/bracket", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ phaseGroupId })
+	}).catch((e) => console.error("Couldn't save the bracket for the player tablets:", e))
+})
 
 /** A live-strip name, with " (L)" for a team marked as from losers */
 const liveName = (team, i) => team.players[i].name + (team.losers ? " (L)" : "")
@@ -377,6 +504,9 @@ function loadChanges() {
 				}
 			})
 			serverLosers = { 1: info.team1.losers, 2: info.team2.losers }
+
+			// Names, seats, ports and the set as the player tablets changed them
+			followServerFields(response)
 
 			updateLiveSummary()
 			markPendingChanges()

@@ -15,6 +15,7 @@ exports.TOP8 = 'top8.json';
 exports.TOURNAMENTSETS = 'tournament-sets.json';
 exports.STARTGGSTREAMS = 'startgg-streams.json';
 exports.CASTERS = 'casters.json';
+exports.PLAYERSBRACKET = 'players-bracket.json';
 
 exports.DATAFILES = [
     this.MELEE,
@@ -27,7 +28,8 @@ exports.DATAFILES = [
     this.REPLAYQUEUE,
     this.TOP8,
     exports.TOURNAMENTSETS,
-    exports.STARTGGSTREAMS
+    exports.STARTGGSTREAMS,
+    exports.PLAYERSBRACKET
 ];
 
 exports.DIRECTORY = "data/json/";
@@ -54,6 +56,7 @@ const normalise = (file, data) => file === this.MELEE ? this.fixMeleeJSON(withCa
     : file === this.CURRENTSET ? this.fixCurrentSet(data)
     : file === this.MODE ? this.fixMode(data)
     : file === this.STARTGGSTREAMS ? this.fixStartggStreams(data)
+    : file === this.PLAYERSBRACKET ? this.fixPlayersBracket(data)
     : data;
 
 const serialize = (file, data) => JSON.stringify(normalise(file, data));
@@ -284,12 +287,20 @@ exports.fixStartggStreams = (json) => {
     };
 };
 
+/**
+ * players-bracket.json: the phase group picked in the Melee page's Phase list, whose sets the player
+ * tablets list (player-sets.js). "" until one is picked.
+ */
+exports.fixPlayersBracket = (json) => ({
+    phaseGroupId: /^\d{1,20}$/.test(String(json?.phaseGroupId ?? "")) ? String(json.phaseGroupId) : ""
+});
+
 exports.readData = async (file) => this.DATAFILES.includes(file)
     ? readFile(this.DIRECTORY + file, FORMAT)
         .then((data) => JSON.parse(data))
         .catch((e) => {
-            // No crews.json, mode.json, startgg-streams.json or casters.json yet is normal: they read as their defaults until first saved
-            if (e.code === "ENOENT" && [this.CREWS, this.MODE, this.STARTGGSTREAMS, this.CASTERS].includes(file)) {
+            // No crews.json, mode.json, startgg-streams.json, casters.json or players-bracket.json yet is normal: they read as their defaults until first saved
+            if (e.code === "ENOENT" && [this.CREWS, this.MODE, this.STARTGGSTREAMS, this.CASTERS, this.PLAYERSBRACKET].includes(file)) {
                 file === this.CREWS && logging.debugLog(`No ${file} yet, using its defaults`)
             } else {
                 logging.error(`Failed to open ${file} - ${e}`)

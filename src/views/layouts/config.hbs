@@ -9,6 +9,7 @@
 	<script src="scripts/jquery-3.4.1.min.js"></script>
 	<script src="scripts/common.js"></script>
 	<script src="scripts/settings.js"></script>
+	<script src="scripts/tablets.js"></script>
 
 	<script src="scripts/fontawesome.min.js"></script>
 	<script src="scripts/solid.min.js"></script>
@@ -34,6 +35,22 @@
 				</button>
 			</div>
 		</form>
+		<!-- Pairing the sm-stream-players tablets (tablets.js), outside the form: nothing here is saved with Save -->
+		<section class="panel tablets" id="tablets-panel">
+			<header class="panel__head">
+				<h2 class="panel__title"><i class="fa-solid fa-tablet-screen-button"></i><span>Player tablets</span></h2>
+			</header>
+			<div class="panel__body">
+				<p class="field__hint">Tablets at the setup can load sets, seats and ports. They reach nothing else, with or without a remote password.</p>
+				<div class="tablets__pairing" hidden>
+					<span class="tablets__code"></span>
+					<span class="tablets__expiry"></span>
+					<button type="button" class="btn btn--sm btn--ghost tablets__cancel">Cancel</button>
+				</div>
+				<button type="button" class="btn btn--sm tablets__pair"><i class="fa-solid fa-link"></i><span>Pair a tablet</span></button>
+				<ul class="tablets__list"></ul>
+			</div>
+		</section>
 	</div>
 </body>
 

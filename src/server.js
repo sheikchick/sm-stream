@@ -16,6 +16,8 @@ const charInfo = require("./charInfo.js");
 const startgg = require("./startgg.js");
 const streams = require("./streams.js");
 const setHistory = require("./set-history.js");
+const tablets = require("./tablets.js");
+const players = require("./players.js");
 const { readData, writeData, updateData, normaliseData, loadCasters, updateCasters, MELEE, CREWS, CASTERS, MODE, MELEE_MODE, CREWS_MODE, DATAFILES, REPLAYQUEUE, DIRECTORY } = require("./data.js");
 const { checkSetStart, test, loadCurrentSet, setHandwarmers, replaceSet, afterSetReplaced } = require("./slpprocess.js");
 //const { recordReplays } = require("./recordReplays.js");
@@ -26,9 +28,14 @@ global.app = express();
 global.config;
 
 // Preview mode (`npm run preview`, see scripts/preview.js): a second copy of the app for checking
-// page changes next to the live one. It doesn't connect to OBS (server or browser), doesn't watch
-// the Slippi folder and only listens on this PC.
+// page changes next to the live one. It doesn't connect to OBS (server or browser), and only listens
+// on this PC and doesn't watch the Slippi folder unless started with --lan / --slippi <folder>.
 global.preview = process.env.SM_STREAM_PREVIEW === "1";
+const previewLan = preview && process.env.SM_STREAM_PREVIEW_LAN === "1";
+const previewSlippi = preview && process.env.SM_STREAM_PREVIEW_SLIPPI === "1";
+
+// The OBS connection (obs.js), null while there is none
+global.obs = null;
 
 global.gameInProgress = false;
 // The game being played is handwarmers: not scored (see slpprocess.setHandwarmers)
@@ -69,6 +76,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use(auth.checkOrigin);
 auth.routes(app);
 app.use(auth.requireAuth);
+// The Settings page's Player tablets panel (pairing codes, paired tablets)
+tablets.managementRoutes(app);
 
 app.use("/static", express.static(path.join(__dirname, "../static")));
 app.use("/scripts", express.static(path.join(__dirname, "scripts")));
@@ -111,6 +120,63 @@ const keepSlippiFields = (info, current, base) => {
     }
     if (typeof base.isDoubles === "boolean" && info.isDoubles === base.isDoubles) {
         info.isDoubles = current.isDoubles;
+    }
+    keepTabletFields(info, current, base.fields);
+};
+
+/**
+ * keepSlippiFields for what the player tablets change (players.js): names, seats, ports and the
+ * set. `fields` is them as the Melee page last read them (tabletFields in overlaymelee.js); any the
+ * page sends unchanged take the server's value, so an Update can't undo a tablet's change.
+ */
+const keepTabletFields = (info, current, fields) => {
+    if (!fields || typeof fields !== "object") {
+        return;
+    }
+    const same = (a, b) => String(a ?? "") === String(b ?? "");
+    const slots = [["p1", "team1", 0], ["p1d", "team1", 1], ["p2", "team2", 0], ["p2d", "team2", 1]];
+    for (const [id, team, i] of slots) {
+        const sent = info[team]?.players?.[i], was = fields.players?.[id], now = current[team].players[i];
+        if (!sent || !was) {
+            continue;
+        }
+        for (const field of ["slug", "name", "prefix", "pronouns", "country"]) {
+            if (same(sent[field], was[field])) {
+                sent[field] = now[field];
+            }
+        }
+    }
+    if (Array.isArray(info.seatOrdering) && Array.isArray(fields.seatOrdering)) {
+        info.seatOrdering = info.seatOrdering.map((seat, i) =>
+            same(seat, fields.seatOrdering[i]) ? current.seatOrdering[i] : seat);
+    }
+    const sentSet = info.startgg, wasSet = fields.startgg;
+    if (sentSet && typeof sentSet === "object") {
+        if (typeof fields.startggSwapped === "boolean" && sentSet.startggSwapped === fields.startggSwapped) {
+            sentSet.startggSwapped = current.startgg.startggSwapped;
+        }
+        if (wasSet && typeof wasSet === "object") {
+            for (const entrant of ["entrant1", "entrant2"]) {
+                for (const field of ["id", "name"]) {
+                    if (sentSet[entrant] && same(sentSet[entrant][field], wasSet[entrant]?.[field])) {
+                        sentSet[entrant][field] = current.startgg[entrant][field];
+                    }
+                }
+            }
+            for (const field of ["round", "setId"]) {
+                if (same(sentSet[field], wasSet[field])) {
+                    sentSet[field] = current.startgg[field];
+                }
+            }
+        }
+    }
+    for (const field of ["round", "tournament"]) {
+        if (same(info[field], fields[field])) {
+            info[field] = current[field];
+        }
+    }
+    if (same(info.bestOf, fields.bestOf)) {
+        info.bestOf = current.bestOf;
     }
 };
 
@@ -273,16 +339,27 @@ app.post("/update-crews", async (req, res) => {
         });
 });
 
-// The game being played, for the Melee and Crews pages (and any overlay that wants it)
-app.all("/status", (req, res) => {
+// The game being played, for the Melee and Crews pages, the player tablets (and any overlay that wants it)
+app.all("/status", async (req, res) => {
+    let playersLocked = true;
+    try {
+        playersLocked = await players.playersLocked();
+    } catch (e) {
+        logging.error(`Failed to work out whether the player tablets are locked - ${e?.message ?? e}`);
+    }
     res.json({
         gameInProgress: global.gameInProgress,
         handwarmers: global.handwarmers,
         gameMode: global.gameMode,
         // The last known start.gg state and score of recent sets, by set ID, for the Current start.gg set card
-        startggSets: startgg.setStatuses()
+        startggSets: startgg.setStatuses(),
+        // The player tablets can't load a set or change seats and ports (players.js)
+        playersLocked
     });
 });
+
+// The player tablets' routes (sm-stream-players): sets, seats and ports
+players.routes(app);
 
 // Mark the game being played as handwarmers (not scored or reported), or score it after all
 app.post("/handwarmers", (req, res) => {
@@ -761,9 +838,18 @@ async function startApp() {
     await loadCasters().catch((e) => logging.error(`Failed to load casters.json - ${e?.message ?? e}`));
     if (preview) {
         const port = process.env.PORT || 5001;
-        server = app.listen(port, "127.0.0.1", () => {
-            logging.log(`Preview listening on http://127.0.0.1:${port} (no OBS, no Slippi watcher)`)
-        });
+        // Read only: the set being played in the preview's copy of current-set.json
+        await loadCurrentSet()
+        const onListening = () => {
+            logging.log(`Preview listening on http://127.0.0.1:${port} (no OBS${previewSlippi ? "" : ", no Slippi watcher"})`)
+            if (previewLan) {
+                auth.logRemoteAccess(port)
+            }
+        };
+        server = previewLan ? app.listen(port, onListening) : app.listen(port, "127.0.0.1", onListening);
+        if (previewSlippi) {
+            serverConfig.startSlippi();
+        }
         return;
     }
     await loadObs()

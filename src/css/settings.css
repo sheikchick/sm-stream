@@ -173,3 +173,54 @@
 	color: var(--muted);
 	font-size: var(--fs-sm);
 }
+
+/* ---------- Player tablets (tablets.js) ---------- */
+
+.tablets {
+	max-width: 360px;
+	margin-top: var(--space-3);
+}
+
+.tablets__pairing {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2);
+}
+
+.tablets__pairing[hidden] {
+	display: none;
+}
+
+.tablets__code {
+	font-size: 1.8rem;
+	font-weight: 700;
+	letter-spacing: 0.2em;
+	font-variant-numeric: tabular-nums;
+}
+
+.tablets__expiry {
+	color: var(--muted);
+	font-size: var(--fs-sm);
+}
+
+.tablets__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tablets__item {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+.tablets__seen {
+	display: block;
+	color: var(--subtle);
+	font-size: var(--fs-xs);
+}

@@ -10,13 +10,11 @@ const os = require("os");
 const path = require("path");
 
 const logging = require("./logging.js");
+const { createLockout } = require("./lockout.js");
+const tablets = require("./tablets.js");
 
 const COOKIE = "smstream_session";
 const SESSION_MS = 6 * 24 * 60 * 60 * 1000; // 6 days
-
-const IP_MAX_FAILURES = 5;        // failed logins from one IP before it is locked out
-const GLOBAL_MAX_FAILURES = 20;   // failed logins per minute from all IPs before every login pauses
-const LOCKOUT_MS = 60 * 1000;
 
 const LOOPBACK_ADDRESSES = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
 const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
@@ -69,31 +67,7 @@ const setSessionCookie = (res) => {
 
 /* --- login rate limiting --- */
 
-const failuresByIp = new Map(); // ip -> { count, lockedUntil }
-let recentFailures = [];        // timestamps of failed logins from any IP
-let globalLockedUntil = 0;
-
-const isLockedOut = (ip) => Date.now() < globalLockedUntil || Date.now() < (failuresByIp.get(ip)?.lockedUntil ?? 0);
-
-const recordFailure = (ip) => {
-    const now = Date.now();
-    const entry = failuresByIp.get(ip) ?? { count: 0, lockedUntil: 0 };
-    entry.count++;
-    if (entry.count >= IP_MAX_FAILURES) {
-        entry.count = 0;
-        entry.lockedUntil = now + LOCKOUT_MS;
-        logging.warn(`Remote login: too many failed attempts from ${ip}, locked out for ${LOCKOUT_MS / 1000}s`);
-    }
-    failuresByIp.set(ip, entry);
-
-    recentFailures = recentFailures.filter((t) => now - t < 60 * 1000);
-    recentFailures.push(now);
-    if (recentFailures.length >= GLOBAL_MAX_FAILURES) {
-        recentFailures = [];
-        globalLockedUntil = now + LOCKOUT_MS;
-        logging.warn(`Remote login: ${GLOBAL_MAX_FAILURES} failed attempts in a minute, all logins paused for ${LOCKOUT_MS / 1000}s`);
-    }
-};
+const lockout = createLockout("Remote login");
 
 /* --- pages --- */
 
@@ -125,8 +99,10 @@ exports.checkOrigin = (req, res, next) => {
     res.sendStatus(403);
 };
 
-/** Register /login and /logout. Must be added before requireAuth. */
+/** Register /login, /logout and the tablets' /players/pair. Must be added before requireAuth. */
 exports.routes = (app) => {
+    tablets.pairRoute(app);
+
     app.get("/login", (req, res) => {
         if (isLocalRequest(req) || hasValidSession(req)) return res.redirect(safeNext(req.query.next));
         if (!remotePassword()) return remoteOff(res);
@@ -140,16 +116,16 @@ exports.routes = (app) => {
         if (!password) return remoteOff(res);
 
         const ip = req.socket.remoteAddress;
-        if (isLockedOut(ip)) {
+        if (lockout.isLockedOut(ip)) {
             return renderLogin(res, 429, { next, message: "Too many attempts. Wait a minute and try again." });
         }
         if (typeof req.body?.password === "string" && safeEqual(req.body.password, password)) {
-            failuresByIp.delete(ip);
+            lockout.clear(ip);
             setSessionCookie(res);
             logging.log(`Remote login from ${ip}`);
             return res.redirect(next);
         }
-        recordFailure(ip);
+        lockout.recordFailure(ip);
         logging.warn(`Remote login failed from ${ip}`);
         renderLogin(res, 401, { next, message: "Wrong password." });
     });
@@ -160,8 +136,24 @@ exports.routes = (app) => {
     });
 };
 
-/** Let through requests from this PC and logged-in remote requests; refuse everything else. */
+/**
+ * Let through requests from this PC and logged-in remote requests; refuse everything else.
+ * A request with a tablet's token (tablets.js) reaches only the tablets' routes, from anywhere,
+ * whether or not a remote password is set.
+ */
 exports.requireAuth = (req, res, next) => {
+    const token = tablets.bearerToken(req);
+    if (token !== null) {
+        const tablet = tablets.verify(token);
+        if (!tablet) {
+            return res.status(401).json({ error: "This tablet isn't paired with this PC: pair it again" });
+        }
+        if (!tablets.isTabletRoute(req)) {
+            return res.status(403).json({ error: "Tablets can't use this" });
+        }
+        req.tablet = tablet;
+        return next();
+    }
     if (isLocalRequest(req) || hasValidSession(req)) return next();
     if (!remotePassword()) return remoteOff(res);
     // Pages get the login form; everything else (fetch, data files, images) just gets 401
@@ -173,14 +165,17 @@ exports.requireAuth = (req, res, next) => {
 
 /** Log at start-up whether, and where, the app can be reached from other machines */
 exports.logRemoteAccess = (port) => {
-    if (!remotePassword()) {
-        logging.log("Remote access: off (set 'Remote password' under Web in the settings to enable)");
-        return;
-    }
     const addresses = Object.values(os.networkInterfaces()).flat()
         .filter((a) => a && a.family === "IPv4" && !a.internal)
         .map((a) => `http://${a.address}:${port}`);
-    logging.log(`Remote access: password required${addresses.length ? ` at ${addresses.join(", ")}` : ""}`);
+    const at = addresses.length ? ` at ${addresses.join(", ")}` : "";
+    if (!remotePassword()) {
+        logging.log("Remote access: off (set 'Remote password' under Web in the settings to enable)");
+    } else {
+        logging.log(`Remote access: password required${at}`);
+    }
+    const paired = tablets.count();
+    logging.log(`Player tablets: ${paired} paired${paired ? at : ""} (pair them under Player tablets in the settings)`);
 };
 
 exports.isLocalRequest = isLocalRequest;
