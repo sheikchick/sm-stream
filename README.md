@@ -18,7 +18,7 @@ This application assumes you have a distribution of [ffmpeg](https://www.ffmpeg.
 Everything below is set in `⚙️ Settings`.
 - **Slippi**: set the folder Slippi saves replays to, or turn on `Realtime` to read games straight from Dolphin or a console.
 - **OBS**: turn on the WebSocket server in OBS (`Tools` → `WebSocket Server Settings`) and enter its port and password. Name your scenes to match the Game / Game end / Set end scenes, or change them here.
-- **start.gg**: add an API key (start.gg → Developer Settings) to load sets, use the player database and report results.
+- **start.gg**: add an API key ([start.gg → Developer Settings](https://developer.start.gg/docs/authentication/)) to load sets, use the player database and report results.
 - **VODs and clips**: set the output path (defaults to `vods/` next to the app).
 
 ## Overlays
