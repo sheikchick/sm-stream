@@ -45,7 +45,7 @@ The control panel can be used from another device on your network at `http://<th
         ├── data
         │   ├── database-filters/
         │   └── json/
-        │       ├── melee.json [optional]
+        │       └── melee.json [optional]
         ├── tournaments/
         └── sm-stream.exe
        ```
