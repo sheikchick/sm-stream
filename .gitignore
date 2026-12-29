@@ -73,3 +73,5 @@ proposed-changes.md
 data/json/current-set.json
 data/json/mode.json
 data/json/startgg-streams.json
+data/json/players-bracket.json
+data/tablets.json
